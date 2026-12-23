@@ -13,3 +13,9 @@ Original: GDevelop (JavaScript, PixiJS/Three.js) em Electron. Nao ha codigo nati
 
 ## Rodar
 Copie dist/GabsHorror360 (gabs.xex + data/) para o console e abra gabs.xex. O log sai em gabs.log.
+
+## Jogo de ritmo (em andamento)
+- `tools/convert_songs.py`: converte 31 charts para `.chr` e as musicas `.aac` para IMA ADPCM.
+- `src/rhythm.h`: notas, pontuacao e vida. `src/host_test.c`: robo completou os 31 charts no PC (0 erros).
+- **Ainda nao ligado ao XEX**: `main.c` continua sendo so o menu. Falta audio no console, desenho das notas e selecao de musica.
+- Notas Suicide/Muddle/Majin ainda se comportam como normais.
