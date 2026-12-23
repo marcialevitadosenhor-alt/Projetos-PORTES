@@ -10,7 +10,11 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
-          sparse-checkout: ports/gabs-horror-x360
+          sparse-checkout: |
+            /ports/gabs-horror-x360/
+            /.github/
+            /Gabs Horror 3D.7z.*
+          sparse-checkout-cone-mode: false
       - uses: actions/cache@v4
         id: tc
         with:
@@ -23,15 +27,11 @@ jobs:
       - if: steps.tc.outputs.cache-hit != 'true'
         run: sh ports/gabs-horror-x360/tools/toolchain.sh "$PWD/../xsdk"
       - run: |
-          sudo apt-get install -y -qq cmake ninja-build
-          X="$PWD/../xsdk"; TC="$HOME/xsdk-gcc"
-          cd ports/gabs-horror-x360
-          gcc -O2 -Wall -o /tmp/host_test src/host_test.c
-          make -C "$X" -j"$(nproc)" TOOLCHAIN="$TC/bin/powerpc-xsdk-elf-" build/libxsdk.a
-          cmake -S . -B build -DCMAKE_TOOLCHAIN_FILE="$X/cmake/xsdk.cmake" -DXSDK_TOOLCHAIN="$TC"
-          cmake --build build
-          cp build/gabs.xex dist/GabsHorror360/
+          sudo apt-get install -y -qq cmake ninja-build p7zip-full ffmpeg python3-pil
+          cat "Gabs Horror 3D.7z."* > /tmp/g.7z
+          7z x -y -o/tmp/game /tmp/g.7z > /dev/null
+          sh ports/gabs-horror-x360/build.sh "/tmp/game/Gabs Horror 3D/Game" "$PWD/../xsdk"
       - uses: actions/upload-artifact@v4
         with:
           name: GabsHorror360
-          path: ports/gabs-horror-x360/dist/GabsHorror360
+          path: ports/gabs-horror-x360/out/GabsHorror360

@@ -6,7 +6,7 @@ KIND = {"0": 0, "Hurt Note": 1, "Suicide Note": 2, "Muddle Note": 3, "MajinNote"
 def notes(p, player):
     t = p.read_text(encoding="utf-8-sig").strip().strip('"').strip().split("  ")
     assert len(t) % 5 == 0, p.name
-    return [(round(float(a) * 1000), round(float(s)), int(l) - 1, KIND.get(k, 0), player)
+    return [(round(float(a) * 1000), round(float(s)), (int(l) - 1) % 4, KIND.get(k, 0), player)
             for a, l, s, k, _ in zip(*[iter(t)] * 5)]
 for bf in sorted(src.glob("* ChartBF.json")):
     song = bf.name[:-len(" ChartBF.json")]
@@ -17,6 +17,14 @@ for bf in sorted(src.glob("* ChartBF.json")):
     (out / f"{song}.chr").write_bytes(struct.pack(">4sI", b"CHR1", len(n)) +
         b"".join(struct.pack(">IHBBB3x", a, min(s, 65535), l, k, p) for a, s, l, k, p in n))
     print(song, len(n))
-for a in sorted(src.glob("*.aac")):
-    subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-i", a, "-ar", "48000", "-ac", "2",
-                    "-c:a", "adpcm_ima_wav", out / f"{a.stem}.wav"], check=True)
+audio = ["happy", "cuidado", "bacon", "sporting", "xj", "termination", "zavodila-original", "zavodila",
+         "monochrome", "gabs-spam-challenge", "soulless-5", "mydoll", "endless"]
+for a in audio:
+    subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-i", src / f"{a}.aac", "-ar", "48000", "-ac", "2",
+                    "-c:a", "adpcm_ima_wav", out / f"{a}.wav"], check=True)
+lst = []
+for c in sorted(out.glob("*.chr"), key=lambda c: c.stem.lower()):
+    m = max((a for a in audio if c.stem.lower().startswith(a)), key=len, default=None)
+    if m: lst.append(f"{c.stem}|{m}\n")
+    else: print("SEM MUSICA", c.stem)
+(out / "songs.txt").write_text("".join(lst))
