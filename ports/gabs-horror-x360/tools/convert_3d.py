@@ -1,0 +1,323 @@
+#!/usr/bin/env python3
+"""Cenas 3D do jogo (data.js + .glb) -> wN.scn (big-endian) e worlds.txt. uso: convert_3d.py <Game> <data> [cena...]"""
+import sys, io, json, struct, math, pathlib
+import numpy as np
+from PIL import Image
+
+src, out = map(pathlib.Path, sys.argv[1:3])
+ONLY = sys.argv[3:]
+FPS = 12
+DTYPE = {5120: "i1", 5121: "u1", 5122: "<i2", 5123: "<u2", 5125: "<u4", 5126: "<f4"}
+NCOMP = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4, "MAT4": 16}
+
+def resources():
+    s = (src / "data.js").read_text(encoding="utf-8")
+    d = json.JSONDecoder().raw_decode(s[s.index("{"):])[0]
+    return d, {r["name"]: r["file"] for r in d["resources"]["resources"]}
+
+def qmat(q):
+    x, y, z, w = q
+    return np.array([[1-2*(y*y+z*z), 2*(x*y-z*w), 2*(x*z+y*w)],
+                     [2*(x*y+z*w), 1-2*(x*x+z*z), 2*(y*z-x*w)],
+                     [2*(x*z-y*w), 2*(y*z+x*w), 1-2*(x*x+y*y)]])
+
+def trs(n, over):
+    if "matrix" in n and not over:
+        return np.array(n["matrix"], float).reshape(4, 4).T
+    m = np.eye(4)
+    m[:3, :3] = qmat(over.get("rotation", n.get("rotation", [0, 0, 0, 1]))) * np.array(over.get("scale", n.get("scale", [1, 1, 1])))
+    m[:3, 3] = over.get("translation", n.get("translation", [0, 0, 0]))
+    return m
+
+class Glb:
+    def __init__(self, path):
+        b = path.read_bytes()
+        n = struct.unpack_from("<I", b, 12)[0]
+        self.j = json.loads(b[20:20 + n])
+        self.bin = b[28 + n:]
+        self.path = path
+        # buffer 0 e o bloco binario; os demais sao arquivos externos ao lado do modelo
+        self.buffers = [(path.parent / b["uri"]).read_bytes() if "uri" in b else self.bin for b in self.j.get("buffers", [])]
+        if "EXT_meshopt_compression" in self.j.get("extensionsRequired", []) or \
+           "KHR_draco_mesh_compression" in self.j.get("extensionsRequired", []):
+            raise ValueError("compressao nao suportada")
+
+    def acc(self, i):
+        a = self.j["accessors"][i]
+        v = self.j["bufferViews"][a["bufferView"]]
+        t = np.dtype(DTYPE[a["componentType"]])
+        nc, count = NCOMP[a["type"]], a["count"]
+        off = v.get("byteOffset", 0) + a.get("byteOffset", 0)
+        stride = v.get("byteStride") or nc * t.itemsize
+        raw = np.frombuffer(self.buffers[v["buffer"]], np.uint8, (count - 1) * stride + nc * t.itemsize, off)
+        rows = np.lib.stride_tricks.as_strided(raw, (count, nc * t.itemsize), (stride, 1))
+        x = np.ascontiguousarray(rows).view(t).reshape(count, nc)
+        if a.get("normalized"):
+            x = np.maximum(x / np.iinfo(t).max, -1.0)
+        return x
+
+    def image(self, tex):
+        t = self.j["textures"][tex]
+        i = t.get("source", t.get("extensions", {}).get("EXT_texture_webp", {}).get("source"))
+        im = self.j["images"][i]
+        if "bufferView" in im:
+            v = self.j["bufferViews"][im["bufferView"]]
+            off = v.get("byteOffset", 0)
+            return i, Image.open(io.BytesIO(self.buffers[v["buffer"]][off:off + v["byteLength"]]))
+        return i, Image.open(self.path.parent / im["uri"])
+
+    def pose(self, anim, time):
+        """matriz de mundo de cada no no instante time da animacao."""
+        over = {}
+        if anim is not None:
+            for ch in anim["channels"]:
+                node, path = ch["target"].get("node"), ch["target"]["path"]
+                if node is None or path == "weights": continue
+                sm = anim["samplers"][ch["sampler"]]
+                t, v = self.acc(sm["input"])[:, 0], self.acc(sm["output"]).astype(float)
+                if sm.get("interpolation") == "CUBICSPLINE": v = v[1::3]
+                k = max(0, min(len(t) - 1, int(np.searchsorted(t, time, "right")) - 1))
+                val = v[k]
+                if k + 1 < len(t) and time > t[k] and sm.get("interpolation") != "STEP":
+                    f = (time - t[k]) / max(t[k + 1] - t[k], 1e-6)
+                    nxt = v[k + 1]
+                    if path == "rotation" and np.dot(val, nxt) < 0: nxt = -nxt
+                    val = val * (1 - f) + nxt * f
+                    if path == "rotation": val = val / np.linalg.norm(val)
+                over.setdefault(node, {})[path] = val
+        nodes = self.j["nodes"]
+        world = [None] * len(nodes)
+        def walk(i, m):
+            world[i] = m @ trs(nodes[i], over.get(i, {}))
+            for c in nodes[i].get("children", []): walk(c, world[i])
+        sc = self.j["scenes"][self.j.get("scene", 0)]
+        for r in sc["nodes"]: walk(r, np.eye(4))
+        return world
+
+    def parts(self, maxf):
+        """[(chave_textura, imagem, uv, rgba, pos[quadros, v, 3])] ja expandidos em triangulos, e o fps."""
+        anims = self.j.get("animations", [])
+        anim = anims[0] if maxf > 1 and anims else None
+        frames, fps = [0.0], 1.0
+        if anim:
+            dur = max(float(self.acc(s["input"])[-1, 0]) for s in anim["samplers"])
+            n = max(1, min(maxf, int(dur * FPS)))
+            frames = [dur * i / n for i in range(n)]
+            fps = n / dur if dur > 0 else 1.0
+        poses = [self.pose(anim, t) for t in frames]
+        res = []
+        for ni, node in enumerate(self.j["nodes"]):
+            if "mesh" not in node or poses[0][ni] is None: continue
+            skin = self.j["skins"][node["skin"]] if "skin" in node else None
+            ibm = self.acc(skin["inverseBindMatrices"]).reshape(-1, 4, 4).transpose(0, 2, 1) if skin and "inverseBindMatrices" in skin else None
+            for pr in self.j["meshes"][node["mesh"]]["primitives"]:
+                if pr.get("mode", 4) != 4: continue
+                at = pr["attributes"]
+                p = self.acc(at["POSITION"]).astype(float)
+                p = np.c_[p, np.ones(len(p))]
+                idx = self.acc(pr["indices"])[:, 0].astype(int) if "indices" in pr else np.arange(len(p))
+                pos = []
+                for w in poses:
+                    if skin:
+                        jm = np.stack([w[j] for j in skin["joints"]])
+                        if ibm is not None: jm = jm @ ibm
+                        ji = self.acc(at["JOINTS_0"]).astype(int)
+                        jw = self.acc(at["WEIGHTS_0"]).astype(float)
+                        jw = jw / np.maximum(jw.sum(1, keepdims=True), 1e-6)
+                        m = (jm[ji] * jw[:, :, None, None]).sum(1)
+                        q = np.einsum("vij,vj->vi", m, p)
+                    else:
+                        q = p @ w[ni].T
+                    pos.append(q[idx, :3])
+                pos = np.stack(pos)
+                mat = self.j["materials"][pr["material"]] if "material" in pr else {}
+                pbr = mat.get("pbrMetallicRoughness", {})
+                color = np.array(pbr.get("baseColorFactor", [1, 1, 1, 1]), float)
+                color[:3] = color[:3] ** (1 / 2.2)  # fator linear -> sRGB
+                rgba = np.tile(color, (len(idx), 1))
+                if "COLOR_0" in at:
+                    c = self.acc(at["COLOR_0"]).astype(float)[idx]
+                    rgba[:, :c.shape[1]] *= c ** (1 / 2.2)
+                if "KHR_materials_unlit" not in mat.get("extensions", {}):
+                    tri = pos[0].reshape(-1, 3, 3)
+                    nr = np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0])
+                    nr /= np.maximum(np.linalg.norm(nr, axis=1, keepdims=True), 1e-9)
+                    light = 0.6 + 0.4 * np.abs(nr @ np.array([0.35, 0.85, 0.4]))
+                    rgba[:, :3] *= np.repeat(light, 3)[:, None]
+                key, img, uv = None, None, np.zeros((len(idx), 2))
+                bt = pbr.get("baseColorTexture")
+                if bt:
+                    try:
+                        i, img = self.image(bt["index"])
+                        key = f"{self.path.name}#{i}"
+                        uvs = self.acc(at[f"TEXCOORD_{bt.get('texCoord', 0)}"]).astype(float)
+                        tt = bt.get("extensions", {}).get("KHR_texture_transform")
+                        if tt:
+                            c, s = math.cos(tt.get("rotation", 0)), math.sin(tt.get("rotation", 0))
+                            sx, sy = tt.get("scale", [1, 1])
+                            uvs = (uvs * [sx, sy]) @ np.array([[c, -s], [s, c]]) + tt.get("offset", [0, 0])
+                        uv = uvs[idx]
+                    except (OSError, KeyError) as e:
+                        print("  textura ignorada", self.path.name, e)
+                res.append((key, img, uv, rgba, pos))
+        return res, fps
+
+class Scene:
+    def __init__(self, texmax):
+        self.texmax, self.tex, self.texids, self.static, self.anim = texmax, [], {}, {}, []
+        self.texture(None, Image.new("RGBA", (8, 8), "white"))
+
+    def texture(self, key, img):
+        if key not in self.texids:
+            im = img.convert("RGBA")
+            size = [min(self.texmax, max(8, 1 << round(math.log2(v)))) for v in im.size]
+            self.texids[key] = len(self.tex)
+            self.tex.append(im.resize(size, Image.LANCZOS))
+        return self.texids[key]
+
+    def add(self, key, img, uv, rgba, pos, fps):
+        t = 0 if img is None else self.texture(key, img)
+        if len(pos) > 1:
+            self.anim.append((t, fps, uv, rgba, pos))
+        else:
+            self.static.setdefault(t, []).append((uv, rgba, pos[0]))
+
+    def write(self, path, cam):
+        meshes = [(t, 1.0, np.concatenate([g[0] for g in l]), np.concatenate([g[1] for g in l]),
+                   np.concatenate([g[2] for g in l])[None]) for t, l in self.static.items()] + self.anim
+        chunks = [(t, fps, uv[i:i + 65535], c[i:i + 65535], p[:, i:i + 65535])
+                  for t, fps, uv, c, p in meshes for i in range(0, len(uv), 65535)]
+        with open(path, "wb") as f:
+            f.write(struct.pack(">4sII6f", b"SCN1", len(self.tex), len(chunks), *cam))
+            for im in self.tex:
+                r, g, b, a = im.split()
+                f.write(struct.pack(">II", *im.size) + Image.merge("RGBA", (a, r, g, b)).tobytes())
+            for t, fps, uv, c, p in chunks:
+                f.write(struct.pack(">IIIf", t, len(p), len(uv), fps))
+                f.write(p.astype(">f4").tobytes())
+                col = (np.clip(c, 0, 1) * 255 + .5).astype(np.uint32)
+                v = np.empty(len(uv), dtype=[("uv", ">f4", 2), ("c", ">u4")])
+                v["uv"] = uv
+                v["c"] = col[:, 3] << 24 | col[:, 2] << 16 | col[:, 1] << 8 | col[:, 0]  # x=r na GPU
+                f.write(v.tobytes())
+        return sum(len(u) for _, _, u, _, _ in chunks) // 3
+
+def rot(rx, ry, rz):
+    """Euler 'ZYX' do three.js, em graus."""
+    a, b, c = map(math.radians, (rx, ry, rz))
+    x = np.array([[1, 0, 0], [0, math.cos(a), -math.sin(a)], [0, math.sin(a), math.cos(a)]])
+    y = np.array([[math.cos(b), 0, math.sin(b)], [0, 1, 0], [-math.sin(b), 0, math.cos(b)]])
+    z = np.array([[math.cos(c), -math.sin(c), 0], [math.sin(c), math.cos(c), 0], [0, 0, 1]])
+    return z @ y @ x
+
+def place_model(scene, glb, c, inst, maxf):
+    parts, fps = glb.parts(maxf)
+    if not parts: return
+    r = rot(c.get("rotationX", 0), c.get("rotationY", 0), c.get("rotationZ", 0))
+    turned = [p @ r.T for *_, p in parts]
+    lo = np.min([t[0].min(0) for t in turned], 0)
+    hi = np.max([t[0].max(0) for t in turned], 0)
+    size = np.maximum(hi - lo, 1e-6)
+    custom = inst.get("customSize")
+    dim = np.array([inst["width"] if custom else c.get("width", 100), inst["height"] if custom else c.get("height", 100),
+                    inst.get("depth") or c.get("depth", 100)], float)
+    scale = dim / size
+    if c.get("keepAspectRatio"):
+        scale = np.repeat(scale.min(), 3)
+    dim = size * scale
+    zero = np.array([-lo[0], hi[1], -lo[2]]) / size
+    o = {"ModelOrigin": zero, "ObjectCenter": np.array([.5, .5, .5]), "BottomCenterZ": np.array([.5, .5, 0])}.get(
+        c.get("originLocation"), np.zeros(3))
+    corner = np.array([inst.get("x", 0), inst.get("y", 0), inst.get("z", 0)], float) - o * dim
+    center = corner + dim / 2
+    turn = rot(inst.get("rotationX", 0), inst.get("rotationY", 0), inst.get("angle", 0))
+    for (key, img, uv, rgba, _), t in zip(parts, turned):
+        # coordenadas GDevelop: y para baixo na tela, z para cima
+        g = np.stack([(t[..., 0] - lo[0]), (hi[1] - t[..., 1]), (t[..., 2] - lo[2])], -1) * scale + corner
+        g = (g - center) @ turn.T + center
+        scene.add(key, img, uv, rgba, g[..., [0, 2, 1]], fps)
+
+FACES = {  # cantos (x, y, z) do cubo unitario GDevelop, na ordem sup-esq, sup-dir, inf-dir, inf-esq
+    "front": [(0, 0, 1), (1, 0, 1), (1, 1, 1), (0, 1, 1)], "back": [(1, 0, 0), (0, 0, 0), (0, 1, 0), (1, 1, 0)],
+    "left": [(0, 0, 1), (0, 1, 1), (0, 1, 0), (0, 0, 0)], "right": [(1, 1, 1), (1, 0, 1), (1, 0, 0), (1, 1, 0)],
+    "top": [(0, 0, 0), (1, 0, 0), (1, 0, 1), (0, 0, 1)], "bottom": [(0, 1, 1), (1, 1, 1), (1, 1, 0), (0, 1, 0)]}
+
+def place_cube(scene, res, c, inst):
+    custom = inst.get("customSize")
+    dim = np.array([inst["width"] if custom else c.get("width", 100), inst["height"] if custom else c.get("height", 100),
+                    inst.get("depth") or c.get("depth", 100)], float)
+    corner = np.array([inst.get("x", 0), inst.get("y", 0), inst.get("z", 0)], float)
+    center = corner + dim / 2
+    turn = rot(inst.get("rotationX", 0), inst.get("rotationY", 0), inst.get("angle", 0))
+    for face, quad in FACES.items():
+        if not c.get(f"{face}FaceVisible", True): continue
+        name = c.get(f"{face}FaceResourceName", "")
+        file = res.get(name, name)
+        img = Image.open(src / file) if file and (src / file).is_file() else None
+        g = (np.array(quad, float) * dim + corner - center) @ turn.T + center
+        order = [0, 1, 2, 0, 2, 3]
+        uv = np.array([(0, 0), (1, 0), (1, 1), (0, 1)], float)[order]
+        shade = {"top": 1.0, "front": .9, "back": .75}.get(face, .7)
+        rgba = np.tile([shade] * 3 + [1], (6, 1)).astype(float)
+        scene.add(file, img, uv, rgba, g[order][:, [0, 2, 1]][None], 1.0)
+
+def camera(scene):
+    pts = [g[2] for l in scene.static.values() for g in l] + [p[0] for *_, p in scene.anim]
+    p = np.concatenate(pts)
+    lo, hi = np.percentile(p, 2, 0), np.percentile(p, 98, 0)
+    mid, ext = (lo + hi) / 2, float(max((hi - lo).max(), 1))
+    pos = [mid[0], lo[1] + (hi[1] - lo[1]) * .6, hi[2] + ext * .35]
+    pitch = math.atan2(mid[1] - pos[1], pos[2] - mid[2])
+    return (*pos, 0.0, pitch, ext)
+
+def main():
+    data, res = resources()
+    out.mkdir(parents=True, exist_ok=True)
+    globs = {o["name"]: o for o in data["objects"]}
+    cache, worlds = {}, []
+    def glb(name):
+        if name not in cache:
+            try: cache[name] = Glb(src / res.get(name, name))
+            except (OSError, ValueError) as e:
+                print("  modelo ignorado", name, e); cache[name] = None
+        return cache[name]
+
+    def save(title, scene):
+        if sum(len(g[0]) for l in scene.static.values() for g in l) + sum(len(a[2]) for a in scene.anim) < 12: return
+        file = f"w{len(worlds)}.scn"
+        tris = scene.write(out / file, camera(scene))
+        print(f"{file} {title}: {tris} triangulos, {len(scene.tex)} texturas, {(out / file).stat().st_size >> 20} MB")
+        worlds.append(f"{title}|{file}\n")
+
+    for l in data["layouts"]:
+        if ONLY and l["name"] not in ONLY: continue
+        objs = {**globs, **{o["name"]: o for o in l["objects"]}}
+        three = [(objs[i["name"]], i) for i in l["instances"]
+                 if objs.get(i["name"], {}).get("type") in ("Scene3D::Model3DObject", "Scene3D::Cube3DObject")]
+        if not any("Model" in o["type"] for o, _ in three): continue
+        scene = Scene(128 if len(three) > 50 else 512)
+        for o, inst in three:
+            c = o["content"]
+            try:
+                if o["type"] == "Scene3D::Cube3DObject": place_cube(scene, res, c, inst)
+                elif glb(c["modelResourceName"]): place_model(scene, glb(c["modelResourceName"]), c, inst, 12 if len(three) <= 50 else 1)
+            except (KeyError, ValueError, OSError) as e:
+                print("  objeto ignorado", o["name"], repr(e))
+        save(l["name"], scene)
+
+    # visualizador: cada modelo animado do jogo, sozinho, com a primeira animacao do proprio arquivo
+    for path in sorted(src.glob("*.glb")):
+        if ONLY and path.name not in ONLY: continue
+        g = glb(path.name)
+        if not g or not g.j.get("animations"): continue
+        scene = Scene(512)
+        try:
+            place_model(scene, g, {"rotationX": 90, "keepAspectRatio": True, "originLocation": "BottomCenterZ",
+                                   "width": 200, "height": 200, "depth": 200}, {"x": 0, "y": 0, "z": 0}, 24)
+        except (KeyError, ValueError, OSError) as e:
+            print("  animado ignorado", path.name, repr(e)); continue
+        title = path.stem.split("_", 2)[-1] if path.stem.startswith("BB368_") else path.stem
+        save("Modelo " + title[:36], scene)
+    (out / "worlds.txt").write_text("".join(worlds))
+
+main()

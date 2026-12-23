@@ -10,7 +10,8 @@ typedef struct { char name[48], audio[32]; int scene; } Song;
 typedef struct { int x, y; Image im; } Frame;
 typedef struct { int n, fps; Frame *f; } Anim;
 typedef struct { Image bg; Anim anim[3][5]; int lane[3], start[3], until[3]; } Scene; // gf, oponente, jogador
-typedef struct { Image bg, stage, note[4], rec[4], font; Song songs[64]; int count; } Assets;
+typedef struct { char name[48], file[16]; } World;
+typedef struct { Image bg, stage, note[4], rec[4], font; Song songs[64]; int count; World worlds[64]; int nworlds; } Assets;
 
 static uint32_t be32(const uint8_t *b) { return (uint32_t)b[0] << 24 | b[1] << 16 | b[2] << 8 | b[3]; }
 static int load_image(Image *im, const char *dir, const char *name)
@@ -50,6 +51,11 @@ static int load_assets(Assets *a, const char *dir)
 	while (a->count < 64 && fgets(line, sizeof line, f))
 		if (sscanf(line, "%47[^|]|%31[^|]|%d", a->songs[a->count].name, a->songs[a->count].audio, &a->songs[a->count].scene) == 3) a->count++;
 	fclose(f);
+	snprintf(line, sizeof line, "%sworlds.txt", dir);
+	f = fopen(line, "rb");
+	while (f && a->nworlds < 64 && fgets(line, sizeof line, f))
+		if (sscanf(line, "%47[^|]|%15[^\r\n]", a->worlds[a->nworlds].name, a->worlds[a->nworlds].file) == 2) a->nworlds++;
+	if (f) fclose(f);
 	return ok && a->count;
 }
 static void free_scene(Scene *s)
@@ -170,14 +176,16 @@ static void text(uint32_t *c, const Assets *a, int x, int y, uint32_t color, con
 		if (g > 0 && g < 96) sprite(c, &a->font, g % 16 * 20, g / 16 * 32, 20, 32, x, y, color);
 	}
 }
-static void draw_menu(uint32_t *c, const Assets *a, int sel, const char *message)
+// worlds != 0 mostra a lista de cenarios e modelos 3D no lugar das musicas.
+static void draw_menu(uint32_t *c, const Assets *a, int worlds, int sel, const char *message)
 {
 	memcpy(c, a->bg.px, W * H * 4);
-	rect(c, 340, 60, 600, 600, 0xFF101018);
-	text(c, a, 500, 80, 0xFFFFD040, "GABS HORROR 3D");
-	for (int i = sel / 12 * 12; i < a->count && i < sel / 12 * 12 + 12; i++)
-		text(c, a, 380, 140 + i % 12 * 38, i == sel ? 0xFFFFFF00 : 0xFFFFFFFF, a->songs[i].name);
-	text(c, a, 380, 610, 0xFFA0A0A0, message);
+	rect(c, 240, 60, 800, 600, 0xFF101018);
+	text(c, a, 500, 80, 0xFFFFD040, worlds ? "CENARIOS E MODELOS 3D" : "GABS HORROR 3D");
+	const int count = worlds ? a->nworlds : a->count;
+	for (int i = sel / 12 * 12; i < count && i < sel / 12 * 12 + 12; i++)
+		text(c, a, 280, 140 + i % 12 * 38, i == sel ? 0xFFFFFF00 : 0xFFFFFFFF, worlds ? a->worlds[i].name : a->songs[i].name);
+	text(c, a, 280, 610, 0xFFA0A0A0, message);
 }
 static const int lane_x[4] = { 0, 125, 250, 375 };
 static void draw_play(uint32_t *c, const Assets *a, const Note *n, int count, const Play *p, int now, unsigned held, const char *message, const Scene *scene)

@@ -2,6 +2,7 @@
 #include <pthread.h>
 #include "adpcm.h"
 #include "game.h"
+#include "world.h"
 #include "xsdk/audio.h"
 #include "xsdk/gpu.h"
 #include "xsdk/kernel.h"
@@ -62,7 +63,7 @@ static const char *play(const Song *s)
 	snprintf(path, sizeof path, DIR "%s.wav", s->audio);
 	if (!n || !adpcm_open(&song, path)) { free(n); return "Falha ao carregar musica"; }
 	const char *result = "Musica interrompida";
-	draw_menu(canvas, &assets, (int)(s - assets.songs), "Carregando...");
+	draw_menu(canvas, &assets, 0, (int)(s - assets.songs), "Carregando...");
 	show();
 	if (!load_scene(&scene, DIR, s->scene)) xsdk_log_write("sem cena para %s", s->name);
 	pthread_t thread;
@@ -131,17 +132,30 @@ int main(void)
 	if (!NT_SUCCESS(xsdk_gpu_open()) || !NT_SUCCESS(xsdk_present_open(XSDK_DISPLAY_720P, 2, 2, &width, &height))
 		|| width != W || height != H) return 1;
 	if (!NT_SUCCESS(xsdk_texture_init(&frame, XSDK_FORMAT_A8R8G8B8, W, H, 1, true))) return 1;
-	int sel = 0;
+	if (!world_init()) xsdk_log_write("FAIL: shaders 3D");
+	int sel[2] = { 0 }, mode = 0;
 	unsigned old = 0;
-	const char *message = "A: jogar   BACK: sair";
+	const char *message = 0;
 	for (;;) {
 		const unsigned b = pad(), hit = b & ~old;
 		old = b;
+		const int count = mode ? assets.nworlds : assets.count;
 		if (hit & INPUT_GAMEPAD_BACK) break;
-		if (hit & INPUT_GAMEPAD_DPAD_UP) sel = (sel + assets.count - 1) % assets.count;
-		if (hit & INPUT_GAMEPAD_DPAD_DOWN) sel = (sel + 1) % assets.count;
-		if (hit & INPUT_GAMEPAD_A) { message = play(&assets.songs[sel]); old = pad(); }
-		draw_menu(canvas, &assets, sel, message);
+		if (hit & INPUT_GAMEPAD_Y && assets.nworlds) { mode ^= 1; message = 0; continue; }
+		if (hit & INPUT_GAMEPAD_DPAD_UP) sel[mode] = (sel[mode] + count - 1) % count;
+		if (hit & INPUT_GAMEPAD_DPAD_DOWN) sel[mode] = (sel[mode] + 1) % count;
+		if (hit & INPUT_GAMEPAD_A) {
+			if (mode) {
+				draw_menu(canvas, &assets, mode, sel[mode], "Carregando...");
+				show();
+				message = explore(DIR, assets.worlds[sel[mode]].file);
+			} else {
+				message = play(&assets.songs[sel[mode]]);
+			}
+			old = pad();
+		}
+		draw_menu(canvas, &assets, mode, sel[mode], message ? message
+			: mode ? "A: abrir   Y: musicas   BACK: sair" : "A: jogar   Y: 3D   BACK: sair");
 		if (!show()) break;
 	}
 	xsdk_present_close();
