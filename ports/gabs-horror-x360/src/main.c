@@ -10,6 +10,7 @@
 #include "xsdk/present.h"
 #include "xsdk/texture.h"
 #include "xsdk/thread.h"
+#include "xsdk/xam.h"
 
 #define DIR "game:\\data\\"
 static uint32_t canvas[W * H] __attribute__((aligned(16)));
@@ -125,13 +126,43 @@ close_file:
 	return result;
 }
 
+// Erro de inicializacao na tela e no log, em vez de voltar calado ao painel.
+static int fail(const char *what, uint32_t status)
+{
+	static uint16_t title[32], text[128], ok_text[] = { 'O', 'K', 0 };
+	char line[128];
+	xsdk_log_write("FAIL: %s 0x%08X", what, (unsigned)status);
+	snprintf(line, sizeof line, "%s (0x%08X)", what, (unsigned)status);
+	for (int i = 0; line[i]; i++) text[i] = (unsigned char)line[i];
+	for (int i = 0; "Gabs Horror"[i]; i++) title[i] = "Gabs Horror"[i];
+	const uint16_t *const buttons[] = { ok_text };
+	uint32_t pressed;
+	static XAM_OVERLAPPED box;
+	xsdk_xam_prepare(&box);
+	uint32_t user = 0;
+	char tag[XSDK_XAM_GAMERTAG_BYTES];
+	if (xsdk_xam_signed_in_user(&user, tag) != ERROR_SUCCESS) user = 0;
+	const uint32_t r = xsdk_xam_returned(&box, xsdk_xam_message_box(user, title, text, buttons, 1, &pressed, &box));
+	if (r == ERROR_IO_PENDING)
+		while (xsdk_xam_wait(&box, 100, 0) == ERROR_IO_INCOMPLETE) {}
+	return 1;
+}
+
 int main(void)
 {
-	if (!load_assets(&assets, DIR)) { xsdk_log_write("FAIL: recursos em data"); return 1; }
+	xsdk_log_write("inicio");
+	if (!load_assets(&assets, DIR)) return fail("Pasta data ausente ou incompleta", 0);
+	xsdk_log_write("recursos ok: %d musicas, %d cenas 3D", assets.count, assets.nworlds);
 	uint32_t width = 0, height = 0;
-	if (!NT_SUCCESS(xsdk_gpu_open()) || !NT_SUCCESS(xsdk_present_open(XSDK_DISPLAY_720P, 2, 2, &width, &height))
-		|| width != W || height != H) return 1;
-	if (!NT_SUCCESS(xsdk_texture_init(&frame, XSDK_FORMAT_A8R8G8B8, W, H, 1, true))) return 1;
+	NTSTATUS status = xsdk_gpu_open();
+	if (!NT_SUCCESS(status)) return fail("Falha ao abrir a GPU", status);
+	xsdk_log_write("gpu ok");
+	status = xsdk_present_open(XSDK_DISPLAY_720P, 2, 2, &width, &height);
+	if (!NT_SUCCESS(status)) return fail("Falha ao abrir o video", status);
+	xsdk_log_write("video %ux%u", (unsigned)width, (unsigned)height);
+	if (width != W || height != H) return fail("Resolucao de video inesperada", width << 16 | height);
+	status = xsdk_texture_init(&frame, XSDK_FORMAT_A8R8G8B8, W, H, 1, true);
+	if (!NT_SUCCESS(status)) return fail("Falha na textura da tela", status);
 	if (!world_init()) xsdk_log_write("FAIL: shaders 3D");
 	int sel[2] = { 0 }, mode = 0;
 	unsigned old = 0;
