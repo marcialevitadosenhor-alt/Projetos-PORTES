@@ -1,0 +1,21 @@
+name: extrair
+on:
+  push:
+    paths: ['.github/workflows/extrair.yml']
+  workflow_dispatch:
+jobs:
+  extrair:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: sudo apt-get update && sudo apt-get install -y p7zip-full
+      - run: 7z x "Gabs Horror 3D.7z.001" -ojogo
+      - run: |
+          cd jogo
+          find . -type f -printf '%s %p\n' > ../lista.txt
+          find . -type f \( -iname '*.js' -o -iname '*.json' -o -iname '*.html' \) -print | zip -q ../codigo.zip -@
+          zip -q ../codigo.zip ../lista.txt
+      - uses: actions/upload-artifact@v6
+        with:
+          name: codigo-do-jogo
+          path: codigo.zip
