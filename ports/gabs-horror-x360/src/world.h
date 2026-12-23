@@ -1,7 +1,11 @@
 // Cenas 3D (wN.scn, ver tools/convert_3d.py) na GPU Xenos, com camera livre.
 #include <math.h>
 #include "gabs_shaders.h"
+#include "xsdk/gpu.h"
+#include "xsdk/kernel.h"
+#include "xsdk/present.h"
 #include "xsdk/shader.h"
+#include "xsdk/texture.h"
 
 typedef struct { int tex, frames, verts; float fps; volatile uint32_t *pos, *attr; } Chunk;
 static XsdkShader world_vs, world_ps;
