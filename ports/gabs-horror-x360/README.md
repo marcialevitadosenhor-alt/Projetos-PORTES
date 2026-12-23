@@ -5,7 +5,8 @@ Original: GDevelop (JavaScript, PixiJS/Three.js) em Electron. Nao ha codigo nati
 ## Estado
 - `main.c`: lista de 32 musicas, audio, notas, pontos, vida, pausa. **Ainda nao testado em console.**
 - No PC: audio decodificado identico ao ffmpeg, quadro de jogo conferido, robo completa os 32 charts.
-- Falta: personagens, cenarios 3D, eventos de camera, efeitos Suicide/Muddle/Majin.
+- Personagens (jogador, oponente, plateia) e cenarios 2D originais via `tools/convert_scenes.py`.
+- Falta: cenas 3D, eventos de camera, efeitos Suicide/Muddle/Majin.
 - Controles: direcional ou X/A/Y/B = notas; Start pausa; Back volta/sai.
 
 ## Compilar

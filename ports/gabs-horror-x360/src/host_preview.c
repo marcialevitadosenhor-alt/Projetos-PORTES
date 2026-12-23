@@ -11,7 +11,12 @@ int main(int argc, char **argv)
 	if (!n) return 1;
 	Play p;
 	play_init(&p);
-	draw_play(c, &a, n, count, &p, n[0].t - 300, 2, "");
+	static Scene sc;
+	int number = -1;
+	for (int i = 0; i < a.count; i++)
+		if (strstr(argv[2], a.songs[i].name)) number = a.songs[i].scene;
+	if (load_scene(&sc, argv[1], number)) sing(&sc, 1, 0, n[0].t - 300, 0);
+	draw_play(c, &a, n, count, &p, n[0].t - 300, 2, "", &sc);
 	FILE *f = fopen(argv[3], "wb");
 	fprintf(f, "P6 %d %d 255\n", W, H);
 	for (int i = 0; i < W * H; i++) { uint8_t q[3] = { c[i] >> 16, c[i] >> 8, c[i] }; fwrite(q, 1, 3, f); }

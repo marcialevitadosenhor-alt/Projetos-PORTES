@@ -15,6 +15,7 @@ static uint32_t canvas[W * H] __attribute__((aligned(16)));
 static Assets assets;
 static Adpcm song;
 static volatile int stop, paused, ended;
+static Scene scene;
 
 static void *feed(void *unused)
 {
@@ -61,6 +62,9 @@ static const char *play(const Song *s)
 	snprintf(path, sizeof path, DIR "%s.wav", s->audio);
 	if (!n || !adpcm_open(&song, path)) { free(n); return "Falha ao carregar musica"; }
 	const char *result = "Musica interrompida";
+	draw_menu(canvas, &assets, (int)(s - assets.songs), "Carregando...");
+	show();
+	if (!load_scene(&scene, DIR, s->scene)) xsdk_log_write("sem cena para %s", s->name);
 	pthread_t thread;
 	stop = paused = ended = 0;
 	if (!NT_SUCCESS(xsdk_audio_open(XSDK_AUDIO_FRAMES_AHEAD_MAX))) { result = "Falha no audio"; goto close_file; }
@@ -87,7 +91,7 @@ static const char *play(const Song *s)
 			if (b & mask[l]) held |= 1u << l;
 			if (!paused && hit & mask[l]) {
 				const char *r = press(&p, n, count, l, now);
-				if (r) { rating = r; rating_until = now + 400; }
+				if (r) { rating = r; rating_until = now + 400; sing(&scene, 2, l, now, 0); }
 			}
 		}
 		if (!paused) {
@@ -95,9 +99,12 @@ static const char *play(const Song *s)
 			last = now;
 			expire(&p, n, count, now);
 			for (int i = 0; i < count && (int)n[i].t <= now; i++)
-				if (!n[i].player) n[i].done = 1;
+				if (!n[i].player && !n[i].done) {
+					n[i].done = 1;
+					sing(&scene, 1, n[i].lane, now, n[i].len);
+				}
 		}
-		draw_play(canvas, &assets, n, count, &p, now, held, paused ? "PAUSA" : now < rating_until ? rating : "");
+		draw_play(canvas, &assets, n, count, &p, now, held, paused ? "PAUSA" : now < rating_until ? rating : "", &scene);
 		if (!show()) break;
 		if (p.health <= 0) { result = "Voce perdeu"; break; }
 		if (ended || now > (int)n[count - 1].t + n[count - 1].len + 3000) {

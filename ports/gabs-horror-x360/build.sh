@@ -10,3 +10,4 @@ mkdir -p out/GabsHorror360
 cp build/gabs.xex out/GabsHorror360/
 python3 tools/convert_ui.py "$1" out/GabsHorror360/data
 python3 tools/convert_songs.py "$1" out/GabsHorror360/data
+python3 tools/convert_scenes.py "$1" out/GabsHorror360/data
