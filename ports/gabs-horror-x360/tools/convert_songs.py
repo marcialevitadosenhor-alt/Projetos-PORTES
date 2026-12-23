@@ -5,6 +5,8 @@ src, out = map(pathlib.Path, sys.argv[1:3]); out.mkdir(parents=True, exist_ok=Tr
 KIND = {"0": 0, "Hurt Note": 1, "Suicide Note": 2, "Muddle Note": 3, "MajinNote": 4}
 def notes(p, player):
     t = p.read_text(encoding="utf-8-sig").strip().strip('"').strip().split("  ")
+    if t == [""]:
+        return []  # lado sem notas
     assert len(t) % 5 == 0, p.name
     return [(round(float(a) * 1000), round(float(s)), (int(l) - 1) % 4, KIND.get(k, 0), player)
             for a, l, s, k, _ in zip(*[iter(t)] * 5)]

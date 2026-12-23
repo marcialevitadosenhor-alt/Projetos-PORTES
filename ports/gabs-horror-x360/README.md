@@ -3,9 +3,9 @@
 Original: GDevelop (JavaScript, PixiJS/Three.js) em Electron. Nao ha codigo nativo para recompilar: o runtime precisa ser reescrito.
 
 ## Estado
-- `main.c`: lista de 31 musicas, audio, notas, pontos, vida, pausa. **Ainda nao testado em console.**
-- No PC: audio decodificado identico ao ffmpeg, quadro de jogo conferido, robo completa os 31 charts.
-- Falta: personagens, cenarios 3D, eventos de camera, pontos de notas longas, efeitos Suicide/Muddle/Majin. `cuidado-cuidado` sem chart valido.
+- `main.c`: lista de 32 musicas, audio, notas, pontos, vida, pausa. **Ainda nao testado em console.**
+- No PC: audio decodificado identico ao ffmpeg, quadro de jogo conferido, robo completa os 32 charts.
+- Falta: personagens, cenarios 3D, eventos de camera, efeitos Suicide/Muddle/Majin.
 - Controles: direcional ou X/A/Y/B = notas; Start pausa; Back volta/sai.
 
 ## Compilar

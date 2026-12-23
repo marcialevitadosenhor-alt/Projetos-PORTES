@@ -21,6 +21,7 @@ int main(int argc, char **argv)
 	for (int now = 0; c && now < (int)n[c - 1].t + 1000; now += 16) {
 		for (int i = 0; i < c; i++)
 			if (n[i].player && !n[i].done && !avoid(&n[i]) && abs((int)n[i].t - now) <= 8) press(&p, n, c, n[i].lane, now);
+		hold(&p, n, c, 15, now, 16);
 		expire(&p, n, c, now);
 	}
 	printf("%s: %d/%d acertos, %d erros\n", argv[1], p.hits, want, p.misses);

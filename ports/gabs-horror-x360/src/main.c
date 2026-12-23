@@ -69,6 +69,8 @@ static const char *play(const Song *s)
 	play_init(&p);
 	unsigned old = pad();
 	XsdkAudioStats stats;
+	const char *rating = "";
+	int rating_until = 0, last = 0;
 	for (;;) {
 		xsdk_audio_stats(&stats);
 		// quadros tocados de 256 amostras a 48 kHz = 16/3 ms cada
@@ -83,19 +85,24 @@ static const char *play(const Song *s)
 		unsigned held = 0;
 		for (int l = 0; l < 4; l++) {
 			if (b & mask[l]) held |= 1u << l;
-			if (!paused && hit & mask[l]) press(&p, n, count, l, now);
+			if (!paused && hit & mask[l]) {
+				const char *r = press(&p, n, count, l, now);
+				if (r) { rating = r; rating_until = now + 400; }
+			}
 		}
 		if (!paused) {
+			hold(&p, n, count, held, now, now - last);
+			last = now;
 			expire(&p, n, count, now);
 			for (int i = 0; i < count && (int)n[i].t <= now; i++)
 				if (!n[i].player) n[i].done = 1;
 		}
-		draw_play(canvas, &assets, n, count, &p, now, held, paused ? "PAUSA" : "");
+		draw_play(canvas, &assets, n, count, &p, now, held, paused ? "PAUSA" : now < rating_until ? rating : "");
 		if (!show()) break;
 		if (p.health <= 0) { result = "Voce perdeu"; break; }
-		if (ended || now > (int)n[count - 1].t + 3000) {
+		if (ended || now > (int)n[count - 1].t + n[count - 1].len + 3000) {
 			static char final[64];
-			snprintf(final, sizeof final, "Fim: %d pontos, %d erros", p.score, p.misses);
+			snprintf(final, sizeof final, "Fim: %d pontos, %d%% de acerto", p.score, accuracy(&p));
 			result = final;
 			break;
 		}
