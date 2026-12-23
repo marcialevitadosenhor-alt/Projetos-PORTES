@@ -1,0 +1,5 @@
+cmake_minimum_required(VERSION 3.25)
+project(gabs C)
+add_executable(gabs src/main.c)
+set_target_properties(gabs PROPERTIES C_STANDARD 17 C_EXTENSIONS ON)
+xsdk_add_xex(gabs)
