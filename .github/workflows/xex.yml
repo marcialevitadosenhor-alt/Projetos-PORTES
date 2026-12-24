@@ -18,6 +18,7 @@ jobs:
             /Gabs Horror 3D.7z.*
           sparse-checkout-cone-mode: false
       - run: cc -Wall -Wextra -Werror ports/gabs-horror-x360/src/rules_test.c -o /tmp/rules && /tmp/rules
+      - run: python3 -m py_compile ports/gabs-horror-x360/tools/convert_3d.py ports/gabs-horror-x360/tools/convert_scenes.py ports/gabs-horror-x360/tools/convert_songs.py
       - uses: actions/cache@v4
         id: tc
         with:
