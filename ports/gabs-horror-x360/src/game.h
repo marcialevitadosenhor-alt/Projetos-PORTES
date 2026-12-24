@@ -322,6 +322,71 @@ static void draw_menu(uint32_t *c, const Assets *a, int worlds, int sel, const C
 	snprintf(line, sizeof line, "R3 ATRASO DO AUDIO: %d ms", cfg->offset);
 	text(c, a, 40, 670, 0xFFC0C0C0, line);
 }
+// Tela de abertura Caos Coringa: video vivo, pulso vermelho, aneis e scanlines.
+static void menu_ring(uint32_t *c, int cx, int cy, int radius, int phase)
+{
+    for (int a = 0; a < 360; a += 3) {
+        int x = cx + (radius * (a % 90 == 0 ? 1000 : 999) / 1000) * 0;
+        (void)x;
+        // circulo barato sem trigonometria: oito segmentos simetricos
+        int xx = cx + (radius * (a < 90 ? 90-a : a < 180 ? a-90 : a < 270 ? 270-a : a-270)) / 90;
+        int yy = cy + (radius * (a < 90 ? a : a < 180 ? 180-a : a < 270 ? a-180 : 360-a)) / 90;
+        if ((a / 3 + phase) % 4 == 0 && xx >= 0 && xx < W && yy >= 0 && yy < H)
+            c[yy * W + xx] = 0xFFFF9A18;
+    }
+}
+static void draw_title_menu(uint32_t *c, const Assets *a, int ms, int selected, int page, const Config *cfg)
+{
+    draw_video(c, a, ms);
+    const int pulse = 80 + (ms / 9 % 100);
+    // vinheta e painel lateral para preservar a leitura em TV
+    blend(c, 0, 0, W, H, 0xFF080000, 95);
+    blend(c, 0, 0, 470, H, 0xFF000000, 145);
+    rect(c, 26, 28, 422, 5, 0xFFB81018);
+    text(c, a, 42, 46, 0xFFFFFFFF, "SONIC");
+    big_text(c, a, 82, 0xFFFF2424, 4, "EXE");
+    big_text(c, a, 184, 0xFFFFFFFF, 1, "GABS HORROR 3D");
+    text(c, a, 44, 232, 0xFFFF5050, "VERSAO FINAL");
+    if (page == 0) {
+        static const char *const options[4] = { "JOGAR", "OPCOES", "CREDITOS", "SAIR" };
+        for (int i = 0; i < 4; i++) {
+            int y = 340 + i * 66;
+            if (i == selected) {
+                rect(c, 30, y - 7, 350, 48, 0xFFD01018);
+                rect(c, 36, y - 2, 338, 38, 0xFF180306);
+                rect(c, 36, y - 2, 5, 38, 0xFFFF5050);
+            }
+            big_text(c, a, y, i == selected ? 0xFFFFFFFF : 0xFFC8B8B8, 1, options[i]);
+        }
+        text(c, a, 42, 640, 0xFFFFFFFF, "PREPARE-SE... O TERROR COMECE AGORA!");
+        text(c, a, 42, 680, 0xFFFF4040, "A: CONFIRMAR   B: SAIR");
+    } else if (page == 1) {
+        big_text(c, a, 360, 0xFFFF4040, 2, "OPCOES");
+        text(c, a, 390, 430, 0xFFFFFFFF, "X: GRAFICOS");
+        text(c, a, 390, 470, 0xFFFFFFFF, "ESQ/DIR: EFEITOS");
+        text(c, a, 390, 510, 0xFFFFFFFF, "START: VOLTAR");
+        char line[48];
+        snprintf(line, sizeof line, "GRAFICOS: %s", gfx_name[cfg->gfx]);
+        text(c, a, 390, 560, 0xFFFF6060, line);
+    } else {
+        big_text(c, a, 330, 0xFFFF4040, 2, "CREDITOS");
+        text(c, a, 390, 410, 0xFFFFFFFF, "CRIADO PARA SR CAOS CORINGA");
+        text(c, a, 390, 460, 0xFFFFFFFF, "DESENVOLVIDO POR CARLOSDELOP");
+        text(c, a, 390, 540, 0xFFFF6060, "B: VOLTAR");
+    }
+    // aneis flutuantes e pulsacao de luz no rodape
+    int r = 24 + ms / 35 % 12;
+    menu_ring(c, 410 + ms / 19 % 22, 390, r, ms / 50);
+    menu_ring(c, 350, 590 - ms / 70 % 24, 30, ms / 35);
+    glow_dot(c, 402, 310, 20 + pulse / 10, pulse / 3);
+    // scanlines e falha curta para dar textura CRT sem custo de video extra
+    if (ms % 2400 < 100) {
+        int y = 260 + ms / 8 % 360;
+        blend(c, 0, y, W, 3, 0xFFFF2020, 95);
+    }
+    for (int y = 0; y < H; y += 4) blend(c, 0, y, W, 1, 0xFF000000, 30);
+}
+
 static const int lane_x[4] = { 0, 125, 250, 375 };
 // Efeitos: quantidade depende da otimizacao (fx_opt 0..3).
 static int fx_opt;
