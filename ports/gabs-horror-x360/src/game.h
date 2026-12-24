@@ -148,8 +148,12 @@ static Note *load_chart(const char *path, int *count)
 	int c = be32(h + 4);
 	if (c < 1 || c > 20000 || !(n = calloc(c, sizeof *n))) goto end;
 	for (int i = 0; i < c; i++) {
-		if (fread(h, 1, 12, f) != 12 || h[6] > 3) { free(n); n = 0; goto end; }
+		if (fread(h, 1, 12, f) != 12 || h[6] > 3 || h[7] > NOTE_MAJIN || h[8] > 1) {
+			free(n); n = 0; goto end;
+		}
 		n[i] = (Note){ be32(h), h[4] << 8 | h[5], h[6], h[7], h[8], 0 };
+		// O runtime usa busca binaria e cursores; chart fora de ordem e arquivo corrompido nao podem travar a fase.
+		if (i && n[i].t < n[i - 1].t) { free(n); n = 0; goto end; }
 	}
 	*count = c;
 end:
