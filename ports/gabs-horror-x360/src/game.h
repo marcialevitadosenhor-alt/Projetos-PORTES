@@ -177,21 +177,28 @@ static void text(uint32_t *c, const Assets *a, int x, int y, uint32_t color, con
 	}
 }
 // worlds != 0 mostra a lista de cenarios e modelos 3D no lugar das musicas.
-static void draw_menu(uint32_t *c, const Assets *a, int worlds, int sel, const char *message)
+static void draw_menu(uint32_t *c, const Assets *a, int worlds, int sel, int ultra, const char *message)
 {
 	memcpy(c, a->bg.px, W * H * 4);
-	rect(c, 40, 60, 560, 600, 0xFF101018);
-	text(c, a, 70, 80, 0xFFFFD040, worlds ? "CENARIOS E MODELOS 3D" : "GABS HORROR 3D");
+	rect(c, 36, 56, 568, 628, 0xFF9A0C0C);
+	rect(c, 40, 60, 560, 620, 0xFF140406);
+	text(c, a, 70, 80, 0xFFFF2A2A, worlds ? "CENARIOS E MODELOS 3D" : "GABS HORROR 3D");
 	const int count = worlds ? a->nworlds : a->count;
 	for (int i = sel / 12 * 12; i < count && i < sel / 12 * 12 + 12; i++)
 	{
 		char name[29];
 		snprintf(name, sizeof name, "%s", worlds ? a->worlds[i].name : a->songs[i].name);
-		text(c, a, 70, 140 + i % 12 * 38, i == sel ? 0xFFFF4040 : 0xFFFFFFFF, name);
+		const int y = 140 + i % 12 * 38;
+		if (i == sel) { // barra vermelha no item escolhido
+			rect(c, 48, y - 3, 544, 36, 0xFFC0101A);
+			rect(c, 48, y - 3, 10, 36, 0xFFFF5050);
+		}
+		text(c, a, 70, y, i == sel ? 0xFFFFFFFF : 0xFFC8A8A8, name);
 	}
 	char help[30];
 	snprintf(help, sizeof help, "%s", message);
-	text(c, a, 60, 610, 0xFFA0A0A0, help);
+	text(c, a, 60, 606, 0xFFA0A0A0, help);
+	text(c, a, 60, 644, 0xFFFF6060, ultra ? "X: GRAFICOS 3D: ULTRA" : "X: GRAFICOS 3D: ALTO");
 }
 static const int lane_x[4] = { 0, 125, 250, 375 };
 static void draw_play(uint32_t *c, const Assets *a, const Note *n, int count, const Play *p, int now, unsigned held, const char *message, const Scene *scene)

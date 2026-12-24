@@ -9,6 +9,7 @@ Original: GDevelop (JavaScript, PixiJS/Three.js) em Electron. Nao ha codigo nati
 - 3D: `tools/convert_3d.py` converte os `.glb` e as posicoes do `data.js` em `wN.scn`; o XEX desenha na GPU com camera livre (Y no menu). **Nao testado em console.**
 - Animacoes: so as que ja vem nos proprios `.glb` (assadas por quadro).
 - Falta: logica das cenas 3D (colisao, eventos, objetos criados em tempo de execucao, luzes, sprites 3D), camera/eventos das musicas, efeitos das notas especiais.
+- Menu: X alterna graficos 3D ALTO (anisotropico 2x) e ULTRA (16x, mais nitido); os dois com mipmaps. Sem antisserrilhado.
 - Controles no 3D: analogicos movem/olham, LT/RT descem/sobem, A acelera, Back volta.
 - Controles: direcional ou X/A/Y/B = notas; Start pausa; Back volta/sai.
 

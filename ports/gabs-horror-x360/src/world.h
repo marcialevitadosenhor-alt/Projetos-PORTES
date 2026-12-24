@@ -10,7 +10,7 @@
 typedef struct { int tex, frames, verts; float fps; volatile uint32_t *pos, *attr; } Chunk;
 static XsdkShader world_vs, world_ps;
 static XsdkDepthStencilState world_depth;
-static XsdkSamplerState world_sampler;
+static XsdkSamplerState world_sampler[2]; // 0 alto, 1 ultra
 
 static int world_init(void)
 {
@@ -25,9 +25,12 @@ static int world_init(void)
 		return 0;
 	const XsdkDepthStencil depth = { .depth_test = true, .depth_write = true, .depth_compare = XSDK_COMPARE_LESS_EQUAL };
 	xsdk_gpu_depth_stencil_state(&world_depth, &depth);
-	const XsdkSampler sampler = { .mag_filter = XSDK_FILTER_LINEAR, .min_filter = XSDK_FILTER_LINEAR,
-		.address_u = XSDK_ADDRESS_WRAP, .address_v = XSDK_ADDRESS_WRAP };
-	xsdk_texture_sampler_state(&world_sampler, &sampler);
+	for (int q = 0; q < 2; q++) {
+		const XsdkSampler sampler = { .mag_filter = XSDK_FILTER_LINEAR, .min_filter = XSDK_FILTER_LINEAR,
+			.mip_filter = XSDK_FILTER_LINEAR, .max_anisotropy = q ? 16 : 2, .lod_bias = q ? -0.5f : 0,
+			.address_u = XSDK_ADDRESS_WRAP, .address_v = XSDK_ADDRESS_WRAP };
+		xsdk_texture_sampler_state(&world_sampler[q], &sampler);
+	}
 	return 1;
 }
 
@@ -58,7 +61,28 @@ static void mul(float *m, const float *a, const float *b)
 
 static float axis(int16_t v) { return v > 8000 || v < -8000 ? v / 32768.0f : 0; }
 
-static const char *explore(const char *dir, const char *file)
+// Envia o nivel 0 e gera os mipmaps (media 2x2) no proprio buffer: sem eles as texturas cintilam ao longe.
+static void upload_mips(XsdkTexture *t, uint32_t *p, uint32_t w, uint32_t h, uint32_t levels)
+{
+	for (uint32_t level = 0; level < levels; level++) {
+		xsdk_texture_upload(t, level, p, w * 4);
+		const uint32_t nw = w > 1 ? w / 2 : 1, nh = h > 1 ? h / 2 : 1;
+		for (uint32_t y = 0; y < nh; y++)
+			for (uint32_t x = 0; x < nw; x++) {
+				const uint32_t x1 = w > 1 ? x * 2 + 1 : 0, y1 = h > 1 ? y * 2 + 1 : 0;
+				const uint32_t a = p[(h > 1 ? y * 2 : 0) * w + (w > 1 ? x * 2 : 0)], b = p[(h > 1 ? y * 2 : 0) * w + x1];
+				const uint32_t c = p[y1 * w + (w > 1 ? x * 2 : 0)], d = p[y1 * w + x1];
+				uint32_t out = 0;
+				for (int k = 0; k < 32; k += 8)
+					out |= ((a >> k & 255) + (b >> k & 255) + (c >> k & 255) + (d >> k & 255)) / 4 << k;
+				p[y * nw + x] = out;
+			}
+		w = nw;
+		h = nh;
+	}
+}
+
+static const char *explore(const char *dir, const char *file, int ultra)
 {
 	char path[128];
 	struct { char magic[4]; uint32_t ntex, nchunks; float cam[6]; } head;
@@ -77,12 +101,14 @@ static const char *explore(const char *dir, const char *file)
 		uint32_t size[2];
 		if (fread(size, 4, 2, f) != 2 || size[0] > 1024 || size[1] > 1024) goto done;
 		uint32_t *texels = malloc((size_t)size[0] * size[1] * 4);
+		uint32_t levels = 1;
+		while ((size[0] | size[1]) >> levels) levels++;
 		if (!texels || fread(texels, 4, (size_t)size[0] * size[1], f) != (size_t)size[0] * size[1]
-			|| !NT_SUCCESS(xsdk_texture_create(&tex[ntex], XSDK_FORMAT_A8R8G8B8, size[0], size[1], 1, true))) {
+			|| !NT_SUCCESS(xsdk_texture_create(&tex[ntex], XSDK_FORMAT_A8R8G8B8, size[0], size[1], levels, true))) {
 			free(texels);
 			goto done;
 		}
-		xsdk_texture_upload(&tex[ntex], 0, texels, size[0] * 4);
+		upload_mips(&tex[ntex], texels, size[0], size[1], levels);
 		xsdk_gpu_invalidate(tex[ntex].address, tex[ntex].size_bytes);
 		free(texels);
 	}
@@ -97,7 +123,7 @@ static const char *explore(const char *dir, const char *file)
 		if (!(c->attr = read_gpu(f, (size_t)c->verts * 12))) { xsdk_gpu_free(c->pos); goto done; }
 	}
 	float x = head.cam[0], y = head.cam[1], z = head.cam[2], yaw = head.cam[3], pitch = head.cam[4];
-	const float ext = head.cam[5], near = ext / 1000, far = ext * 10;
+	const float ext = head.cam[5], near = ext / 300, far = ext * 4;
 	uint32_t address;
 	// limpa profundidade antes do primeiro quadro
 	if (!NT_SUCCESS(xsdk_present_begin(&address, 5000))) goto done;
@@ -136,7 +162,7 @@ static const char *explore(const char *dir, const char *file)
 			const Chunk *c = &chunks[i];
 			// 60 quadros por segundo de tela
 			const int k = c->frames > 1 ? (int)(frame * c->fps / 60) % c->frames : 0;
-			xsdk_gpu_set_texture(WORLD_FRAG_SAMPLER_0_0, &tex[c->tex], &world_sampler);
+			xsdk_gpu_set_texture(WORLD_FRAG_SAMPLER_0_0, &tex[c->tex], &world_sampler[ultra]);
 			xsdk_gpu_set_vertices(0, xsdk_gpu_address(c->pos) + (uint32_t)k * c->verts * 12, c->verts * 12);
 			xsdk_gpu_set_vertices(1, xsdk_gpu_address(c->attr), c->verts * 12);
 			xsdk_gpu_draw(XSDK_PRIMITIVE_TRIANGLE_LIST, c->verts);

@@ -258,6 +258,7 @@ def place_cube(scene, res, c, inst):
         name = c.get(f"{face}FaceResourceName", "")
         file = res.get(name, name)
         img = Image.open(src / file) if file and (src / file).is_file() else None
+        if img is None: continue  # face sem textura: caixas de colisao (NativeBox_*, Player), invisiveis no jogo
         g = (np.array(quad, float) * dim + corner - center) @ turn.T + center
         order = [0, 1, 2, 0, 2, 3]
         uv = np.array([(0, 0), (1, 0), (1, 1), (0, 1)], float)[order]
@@ -302,7 +303,7 @@ def main():
         three = [(objs[i["name"]], i) for i in l["instances"]
                  if objs.get(i["name"], {}).get("type") in ("Scene3D::Model3DObject", "Scene3D::Cube3DObject")]
         if not any("Model" in o["type"] for o, _ in three): continue
-        scene = Scene(128 if len(three) > 50 else 512)
+        scene = Scene(256 if len(three) > 50 else 512)
         for o, inst in three:
             c = o["content"]
             try:

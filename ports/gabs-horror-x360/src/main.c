@@ -40,6 +40,7 @@ static void *feed(void *unused)
 }
 
 static XsdkTexture frame;
+static int ultra = 1;
 static int show(void)
 {
 	uint32_t address;
@@ -67,7 +68,7 @@ static const char *play(const Song *s)
 	snprintf(path, sizeof path, DIR "%s.wav", s->audio);
 	if (!n || !adpcm_open(&song, path)) { free(n); return "Falha ao carregar musica"; }
 	const char *result = "Musica interrompida";
-	draw_menu(canvas, &assets, 0, (int)(s - assets.songs), "Carregando...");
+	draw_menu(canvas, &assets, 0, (int)(s - assets.songs), ultra, "Carregando...");
 	show();
 	if (!load_scene(&scene, DIR, s->scene)) xsdk_log_write("sem cena para %s", s->name);
 	pthread_t thread;
@@ -176,19 +177,20 @@ int main(void)
 		const int count = mode ? assets.nworlds : assets.count;
 		if (hit & INPUT_GAMEPAD_BACK) break;
 		if (hit & INPUT_GAMEPAD_Y && assets.nworlds) { mode ^= 1; message = 0; continue; }
+		if (hit & INPUT_GAMEPAD_X) ultra ^= 1;
 		if (hit & INPUT_GAMEPAD_DPAD_UP) sel[mode] = (sel[mode] + count - 1) % count;
 		if (hit & INPUT_GAMEPAD_DPAD_DOWN) sel[mode] = (sel[mode] + 1) % count;
 		if (hit & INPUT_GAMEPAD_A) {
 			if (mode) {
-				draw_menu(canvas, &assets, mode, sel[mode], "Carregando...");
+				draw_menu(canvas, &assets, mode, sel[mode], ultra, "Carregando...");
 				show();
-				message = explore(DIR, assets.worlds[sel[mode]].file);
+				message = explore(DIR, assets.worlds[sel[mode]].file, ultra);
 			} else {
 				message = play(&assets.songs[sel[mode]]);
 			}
 			old = pad();
 		}
-		draw_menu(canvas, &assets, mode, sel[mode], message ? message
+		draw_menu(canvas, &assets, mode, sel[mode], ultra, message ? message
 			: mode ? "A:abrir Y:musicas BACK:sair" : "A:jogar Y:3D BACK:sair");
 		if (!show()) break;
 	}
