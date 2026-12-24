@@ -344,6 +344,17 @@ def camera(scene):
     pitch = math.atan2(mid[1] - pos[1], pos[2] - mid[2])
     return (*pos, 0.0, pitch, ext)
 
+def layout_instances(layout):
+    base = list(layout.get("instances", []))
+    nested = [i for layer in layout.get("layers", []) for i in layer.get("instances", [])]
+    if not nested: return base
+    seen, merged = set(), []
+    for inst in base + nested:
+        marker = inst.get("persistentUuid") or inst.get("instanceId") or json.dumps(inst, sort_keys=True, ensure_ascii=False)
+        if marker not in seen:
+            seen.add(marker); merged.append(inst)
+    return merged
+
 def main():
     data, res = resources()
     out.mkdir(parents=True, exist_ok=True)
@@ -375,16 +386,18 @@ def main():
         worlds.append(f"{title}|{file}\n")
 
     for l in data["layouts"]:
+        instances = layout_instances(l)
         if l["name"] in ("luna_end", "Only Up", "Only Up Chained"):
             print("  DIAGNOSTICO LAYOUT:", l["name"], "keys=", sorted(l.keys()))
+            print("  DIAGNOSTICO LAYERS:", [(v.get("name"), sorted(v.keys()), len(v.get("instances", []))) for v in l.get("layers", [])])
             local_objects = {o["name"]: o for o in l.get("objects", [])}
             print("  DIAGNOSTICO TIPOS LOCAIS:", sorted({o.get("type", "?") for o in local_objects.values()}))
             print("  DIAGNOSTICO OBJETOS 3D:", [(n, o.get("type"), o.get("content", {})) for n, o in local_objects.items() if "3D" in o.get("type", "")][:80])
-            print("  DIAGNOSTICO INSTANCIAS:", [(i.get("name"), local_objects.get(i.get("name"), globs.get(i.get("name"), {})).get("type", "nao encontrado")) for i in l.get("instances", [])])
+            print("  DIAGNOSTICO INSTANCIAS:", [(i.get("name"), local_objects.get(i.get("name"), globs.get(i.get("name"), {})).get("type", "nao encontrado")) for i in instances])
             print("  DIAGNOSTICO EVENTOS:", json.dumps(l.get("events", l.get("eventsSheet", {})), ensure_ascii=False)[:12000])
         if ONLY and l["name"] not in ONLY: continue
         objs = {**globs, **{o["name"]: o for o in l["objects"]}}
-        three = [(objs[i["name"]], i) for i in l["instances"]
+        three = [(objs[i["name"]], i) for i in instances
                  if objs.get(i["name"], {}).get("type") in ("Scene3D::Model3DObject", "Scene3D::Cube3DObject")]
         # Cube3D-only layouts tambem sao fases 3D validas (nao descartar por falta de Model3D).
         if not three: continue
@@ -449,7 +462,7 @@ def main():
         if ONLY and layout["name"] not in ONLY:
             continue
         objs = {**globs, **{o["name"]: o for o in layout["objects"]}}
-        count = sum(1 for inst in layout["instances"]
+        count = sum(1 for inst in layout_instances(layout)
                     if objs.get(inst["name"], {}).get("type") in
                     ("Scene3D::Model3DObject", "Scene3D::Cube3DObject"))
         if count:
