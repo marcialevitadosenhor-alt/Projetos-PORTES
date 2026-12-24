@@ -63,6 +63,18 @@ int main(void)
 	p.max_hold_ms = 400;
 	hold(&p, &held_note, 1, 1u, 300, 100);
 	assert(p.score == 25 && near(p.health, 0.505f));
+	// Esquiva QT: janela de 222 ms, seguida por 102 ms de recarga.
+	play_init(&p);
+	assert(p.dodge_until == -1 && p.dodge_cooldown_until == 0);
+	assert(!dodge_start(&p, -1));
+	assert(dodge_start(&p, 1000));
+	assert(p.dodge_until == 1222 && p.dodge_cooldown_until == 1324);
+	assert(dodge_active(&p, 1000) && dodge_active(&p, 1221));
+	assert(!dodge_active(&p, 1222));
+	assert(dodge_covers_impact(&p, 1222) && !dodge_covers_impact(&p, 1223));
+	assert(!dodge_start(&p, 1221) && !dodge_start(&p, 1222) && !dodge_start(&p, 1323));
+	assert(dodge_start(&p, 1324));
+	assert(p.dodge_until == 1546 && p.dodge_cooldown_until == 1648);
 	puts("regras ok");
 	return 0;
 }
