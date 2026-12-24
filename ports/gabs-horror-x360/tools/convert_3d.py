@@ -355,7 +355,10 @@ def main():
         return cache[name]
 
     def save(title, scene):
-        if sum(len(g[0]) for l in scene.static.values() for g in l) + sum(len(a[2]) for a in scene.anim) < 12: return
+        vertices = sum(len(g[0]) for l in scene.static.values() for g in l) + sum(len(a[2]) for a in scene.anim)
+        if vertices < 3:
+            print(f"  SEM GEOMETRIA VISIVEL: {title} ({vertices} vertices, {len(scene.solid)} malhas de colisao, inicio={scene.start})")
+            return
         file = f"w{len(worlds)}.scn"
         tris = scene.write(out / file, camera(scene))
         print(f"{file} {title}: {tris} triangulos, {len(scene.tex)} texturas, {(out / file).stat().st_size >> 20} MB")
@@ -400,6 +403,8 @@ def main():
             p = np.concatenate(scene.solid)
             mid = np.median(p, 0)
             scene.start = (float(mid[0]), float(mid[1]) + 200, float(mid[2]), 150.0)
+        visible_vertices = sum(len(g[0]) for group in scene.static.values() for g in group) + sum(len(a[2]) for a in scene.anim)
+        print(f"  auditoria {l['name']}: {len(three)} objetos 3D, {visible_vertices} vertices visiveis, {len(scene.solid)} malhas de colisao, inicio={scene.start}")
         save(l["name"], scene)
 
     # visualizador: cada modelo animado do jogo, sozinho, com a primeira animacao do proprio arquivo
