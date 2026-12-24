@@ -15,9 +15,23 @@ def argb(im):
     return Image.merge("RGBA", (a, r, g, b)).tobytes()
 
 def find(suffix):
-    suffix = suffix.lower()
-    hit = sorted((k for k in res if k.endswith("/" + suffix)), key=lambda k: ("vsgabs" not in k, len(k)))
-    return Image.open(src / res[hit[0]]).convert("RGBA") if hit else None
+    # Resource names podem variar em caixa e separador entre Windows/GDevelop e Linux.
+    suffix = suffix.replace("\\\\", "/").replace("\\", "/").lower().lstrip("/")
+    hit = sorted((k for k in res if k.replace("\\\\", "/").replace("\\", "/").lower().endswith("/" + suffix)),
+                 key=lambda k: ("vsgabs" not in k.lower(), len(k)))
+    files = {p.name.lower(): p for p in src.iterdir() if p.is_file()}
+    for key in hit:
+        file = src / res[key]
+        if not file.is_file():
+            file = files.get(pathlib.Path(res[key].replace("\\\\", "/")).name.lower())
+        if file and file.is_file():
+            try:
+                return Image.open(file).convert("RGBA")
+            except (OSError, ValueError) as e:
+                print("  textura invalida:", suffix, file.name, e)
+    if hit:
+        print("  textura ausente:", suffix, "->", res[hit[0]])
+    return None
 
 def atlas_character(name, j, base, role):
     """Personagem do Adobe Animate: cada quadro e montado com pecas do atlas e uma matriz por peca."""
