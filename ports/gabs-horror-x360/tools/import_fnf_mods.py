@@ -61,10 +61,12 @@ def chart_paths(z, game):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--sonic", required=True)
-    ap.add_argument("--chara", required=True)
+    ap.add_argument("--sonic")
+    ap.add_argument("--chara")
     ap.add_argument("--out", required=True)
     args = ap.parse_args()
+    if not args.sonic and not args.chara:
+        ap.error("informe --sonic e/ou --chara")
     out = pathlib.Path(args.out)
     dest = out / "mods"
     dest.mkdir(parents=True, exist_ok=True)
@@ -73,7 +75,8 @@ def main():
       "Scripts Lua/HScript, eventos customizados, shaders, stages e cutscenes nao sao executados.",
       "Audio e sprites precisam de conversao propria antes de serem usados no Xbox 360."]}
     total = 0
-    for game, archive in (("sonic-exe", args.sonic), ("fanon-chara", args.chara)):
+    archives = [(game, archive) for game, archive in (("sonic-exe", args.sonic), ("fanon-chara", args.chara)) if archive]
+    for game, archive in archives:
         entries = []
         with zipfile.ZipFile(archive) as z:
             for source in chart_paths(z, game):
