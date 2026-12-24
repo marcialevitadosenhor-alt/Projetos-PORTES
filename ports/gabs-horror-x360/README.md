@@ -38,6 +38,14 @@ Original: GDevelop (JavaScript, PixiJS/Three.js) em Electron. Nao ha codigo nati
 - O evento original confirma que a esquiva so pode ser acionada em `Termination`, com gameplay pronto, fora de Botplay, por Space ou `SpacePressed`. No porte, R3 foi adotado como equivalente de Space no controle Xbox; o indicador `ESQUIVA` aparece durante os 222 ms e respeita os 102 ms de recarga.
 - Ainda pendem a animacao original `hey`, o audio `qt_dodge01.ogg` e a conexao com a fila real de impactos (`Pending`/`ImpactCursor`), portanto a esquiva ainda nao evita dano real no jogo. O dreno continuo tambem segue pendente ate confirmar sua unidade e ponto de aplicacao no evento original.
 
+## Mods Friday Night Funkin' — importacao inicial (24/12/2026)
+- ZIPs recebidos e validados: Vs Sonic.Exe Final e Vs Fanon Chara V3.
+- Inventario de charts padrao: 11 no Sonic.EXE e 13 no Fanon Chara.
+- Adicionado `tools/import_fnf_mods.py`: converte charts padrao para CHR1 e gera `data/mods_manifest.json`.
+- `build.sh` aceita os ZIPs por `GABS_FNF_SONIC_ZIP` e `GABS_FNF_CHARA_ZIP`; charts importados tambem passam pelo simulador de regressao.
+- **Ainda nao e uma integracao jogavel:** os charts importados nao estao no menu nem ligados ao audio; OGG/vozes, sprites, personagens, cenarios, videos, Lua/HScript, eventos customizados e shaders ainda precisam de conversao/implementacao. Nenhum dos dois mods foi validado no console.
+- Detalhes e comando de build: `MOD_IMPORT.md`.
+
 ## Onde parou / proximos passos
 - Testar no console a ultima release (nada foi testado em hardware ate agora).
 - Termination: o evento normal de `code12.js` agora aplica `LossMultiplier=2.175` e ganho de vida `1.085`; as demais musicas mantem multiplicadores base 1. Ainda falta portar mudancas dinamicas de dificuldade/evento ao longo da musica.
