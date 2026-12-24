@@ -12,7 +12,7 @@ Objetivo: completar o porte nativo de Xbox 360 preservando integralmente a vers�
 - [ ] Extrair e catalogar eventos GDevelop do pacote original, incluindo code12.js, data.js e eventos por cena.
 - [ ] Implementar LossMultiplier e newLossMultiplier conforme ordem, limites e transições originais.
 - [ ] Implementar HealthDrain e regras de dano/vida do original.
-- [ ] Implementar DodgeLeft/DodgeRight com janelas, animações, colisões e penalidades corretas.
+- [ ] Completar a esquiva QT: R3 agora aciona a janela de 222 ms apenas em Termination e exibe o indicador; ainda faltam animação `hey`, áudio original e proteção da fila real de impactos.
 - [ ] Implementar eventos e transições de câmera por cena.
 - [ ] Integrar regras reais das cenas 3D: objetos dinâmicos, inimigos, objetivos, interações, luzes e sprites 3D.
 - [ ] Completar Muddle/Suicide e efeitos visuais conforme comportamento original.
