@@ -290,8 +290,8 @@ def place_cube(scene, res, c, inst):
     for face, quad in FACES.items():
         if not c.get(f"{face}FaceVisible", True): continue
         name = c.get(f"{face}FaceResourceName", "")
-        file = res.get(name, name)
-        img = Image.open(src / file) if file and (src / file).is_file() else None
+        file = res.get(norm_resource(name), name).replace("\\\\", "/").replace("\\", "/")
+        img = Image.open(src / file).convert("RGBA") if file and (src / file).is_file() else None
         if img is None and scene.collider:
             g = (np.array(quad, float) * dim + corner - center) @ turn.T + center
             scene.solid.append(g[[0, 1, 2, 0, 2, 3]][:, [0, 2, 1]])
