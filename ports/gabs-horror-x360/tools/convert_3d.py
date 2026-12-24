@@ -95,8 +95,13 @@ class Glb:
         if "bufferView" in im:
             v = self.j["bufferViews"][im["bufferView"]]
             off = v.get("byteOffset", 0)
-            return i, Image.open(io.BytesIO(self.buffers[v["buffer"]][off:off + v["byteLength"]]))
-        return i, Image.open(self.path.parent / im["uri"])
+            source = io.BytesIO(self.buffers[v["buffer"]][off:off + v["byteLength"]])
+        else:
+            source = self.path.parent / im["uri"]
+        # Copia o pixel data e fecha o arquivo/BytesIO imediatamente; cenas grandes abrem centenas de texturas.
+        with Image.open(source) as image_file:
+            image = image_file.convert("RGBA").copy()
+        return i, image
 
     def pose(self, anim, time):
         """matriz de mundo de cada no no instante time da animacao."""
