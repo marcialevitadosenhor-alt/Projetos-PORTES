@@ -1,0 +1,28 @@
+# Gabs Horror 3D — plano de fidelidade
+
+Objetivo: completar o porte nativo de Xbox 360 preservando integralmente a versão funcional já validada pelo usuário.
+
+## Regras
+- Não substituir a versão funcional sem comprovar compilação e regressão.
+- Usar os eventos e assets originais como fonte de verdade; não inventar mecânicas.
+- Fazer alterações pequenas, reversíveis e com commits frequentes.
+- Não marcar recurso como concluído sem implementação e teste.
+
+## Lacunas da auditoria
+- [ ] Extrair e catalogar eventos GDevelop do pacote original, incluindo code12.js, data.js e eventos por cena.
+- [ ] Implementar LossMultiplier e newLossMultiplier conforme ordem, limites e transições originais.
+- [ ] Implementar HealthDrain e regras de dano/vida do original.
+- [ ] Implementar DodgeLeft/DodgeRight com janelas, animações, colisões e penalidades corretas.
+- [ ] Implementar eventos e transições de câmera por cena.
+- [ ] Integrar regras reais das cenas 3D: objetos dinâmicos, inimigos, objetivos, interações, luzes e sprites 3D.
+- [ ] Completar Muddle/Suicide e efeitos visuais conforme comportamento original.
+- [ ] Conferir personagens, atlas, animações, fundos, áudio e progressão de todas as fases.
+
+## Critérios de aceite
+- Registrar cada comportamento original e seus arquivos-fonte.
+- Adicionar testes para cada mecânica portada.
+- Compilar XEX no CI e guardar artefatos/logs.
+- Executar regressão no Xbox 360 RGH antes de substituir a versão aprovada.
+
+## Estado inicial
+Auditoria identificou as lacunas acima. A lista é um plano de trabalho, não uma declaração de que os recursos já foram implementados.
