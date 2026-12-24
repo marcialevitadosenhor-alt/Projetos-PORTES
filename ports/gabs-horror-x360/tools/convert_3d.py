@@ -264,7 +264,13 @@ def rot(rx, ry, rz):
 
 def place_model(scene, glb, c, inst, maxf):
     parts, fps = glb.parts(maxf)
-    if not parts: return
+    if not parts:
+        print("  MODELO SEM MALHA:", glb.path.name,
+              "nodes=", len(glb.j.get("nodes", [])),
+              "meshes=", len(glb.j.get("meshes", [])),
+              "scene_nodes=", glb.j.get("scenes", [{}])[glb.j.get("scene", 0)].get("nodes", []),
+              "animations=", len(glb.j.get("animations", [])))
+        return
     r = rot(c.get("rotationX", 0), c.get("rotationY", 0), c.get("rotationZ", 0))
     turned = [p @ r.T for *_, p in parts]
     lo = np.min([t[0].min(0) for t in turned], 0)
@@ -405,6 +411,13 @@ def main():
             scene.start = (float(mid[0]), float(mid[1]) + 200, float(mid[2]), 150.0)
         visible_vertices = sum(len(g[0]) for group in scene.static.values() for g in group) + sum(len(a[2]) for a in scene.anim)
         print(f"  auditoria {l['name']}: {len(three)} objetos 3D, {visible_vertices} vertices visiveis, {len(scene.solid)} malhas de colisao, inicio={scene.start}")
+        if visible_vertices < 300:
+            for obj, inst in three:
+                content = obj.get("content", {})
+                print("    OBJETO 3D:", obj["name"], obj["type"],
+                      "modelo=", content.get("modelResourceName"),
+                      "pos=", (inst.get("x", 0), inst.get("y", 0), inst.get("z", 0)),
+                      "size=", (inst.get("width"), inst.get("height"), inst.get("depth")))
         save(l["name"], scene)
 
     # visualizador: cada modelo animado do jogo, sozinho, com a primeira animacao do proprio arquivo
