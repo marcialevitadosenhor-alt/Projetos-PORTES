@@ -68,7 +68,8 @@ def scene(n, p1, p2, stage, gf):
     else:
         zoom, cx, cy = 0.8, 640, 360
     def pos(x, y): return (x - cx) * zoom + 640, (y - cy) * zoom + 370
-    bg = Image.open(src / "menuBG.png").convert("RGB").resize((1280, 720)).point(lambda v: v * 3 // 10).convert("RGBA")
+    raw = (out / "stage.raw").read_bytes()  # fundo escurecido, para o que o cenario nao cobre
+    bg = Image.frombytes("RGBA", struct.unpack(">II", raw[:8]), raw[8:], "raw", "ARGB")
     for sp in sorted(st.get("sprites", []), key=lambda v: v.get("zOrder", 0)):
         im = find(sp.get("image", "?") + ".png")
         if not im: continue

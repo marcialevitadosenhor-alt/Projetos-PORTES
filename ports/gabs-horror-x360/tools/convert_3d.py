@@ -144,12 +144,16 @@ class Glb:
                     nr /= np.maximum(np.linalg.norm(nr, axis=1, keepdims=True), 1e-9)
                     light = 0.6 + 0.4 * np.abs(nr @ np.array([0.35, 0.85, 0.4]))
                     rgba[:, :3] *= np.repeat(light, 3)[:, None]
+                # material OPAQUE ignora o alfa; sem isto o shader recortava buracos nos modelos
+                opaque = mat.get("alphaMode", "OPAQUE") == "OPAQUE"
+                if opaque: rgba[:, 3] = 1
                 key, img, uv = None, None, np.zeros((len(idx), 2))
                 bt = pbr.get("baseColorTexture")
                 if bt:
                     try:
                         i, img = self.image(bt["index"])
-                        key = f"{self.path.name}#{i}"
+                        key = f"{self.path.name}#{i}{opaque}"
+                        if opaque: img = img.convert("RGB")
                         uvs = self.acc(at[f"TEXCOORD_{bt.get('texCoord', 0)}"]).astype(float)
                         tt = bt.get("extensions", {}).get("KHR_texture_transform")
                         if tt:
@@ -259,6 +263,9 @@ def place_cube(scene, res, c, inst):
         uv = np.array([(0, 0), (1, 0), (1, 1), (0, 1)], float)[order]
         shade = {"top": 1.0, "front": .9, "back": .75}.get(face, .7)
         rgba = np.tile([shade] * 3 + [1], (6, 1)).astype(float)
+        if img and c.get(f"{face}FaceResourceRepeat"):  # textura repetida em vez de esticada
+            q = np.array(quad, float) * dim
+            uv = uv * [np.linalg.norm(q[1] - q[0]) / img.width, np.linalg.norm(q[3] - q[0]) / img.height]
         scene.add(file, img, uv, rgba, g[order][:, [0, 2, 1]][None], 1.0)
 
 def camera(scene):

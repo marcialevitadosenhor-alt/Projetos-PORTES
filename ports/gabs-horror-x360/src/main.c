@@ -44,6 +44,9 @@ static int show(void)
 {
 	uint32_t address;
 	if (!NT_SUCCESS(xsdk_present_begin(&address, 5000))) return 0;
+	// a tela le cada pixel como B,G,R,A na memoria: sem inverter, tudo sai com filtro azul.
+	// Cada quadro redesenha o canvas inteiro, entao pode inverter no proprio buffer.
+	for (int i = 0; i < W * H; i++) canvas[i] = __builtin_bswap32(canvas[i]);
 	xsdk_texture_attach(&frame, xsdk_present_pixels(address));
 	xsdk_texture_upload_rows(&frame, 0, 0, H, canvas, W * 4);
 	xsdk_present_end();
@@ -186,7 +189,7 @@ int main(void)
 			old = pad();
 		}
 		draw_menu(canvas, &assets, mode, sel[mode], message ? message
-			: mode ? "A: abrir   Y: musicas   BACK: sair" : "A: jogar   Y: 3D   BACK: sair");
+			: mode ? "A:abrir Y:musicas BACK:sair" : "A:jogar Y:3D BACK:sair");
 		if (!show()) break;
 	}
 	xsdk_present_close();

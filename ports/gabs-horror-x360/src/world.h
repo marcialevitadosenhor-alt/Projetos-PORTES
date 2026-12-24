@@ -102,7 +102,7 @@ static const char *explore(const char *dir, const char *file)
 	// limpa profundidade antes do primeiro quadro
 	if (!NT_SUCCESS(xsdk_present_begin(&address, 5000))) goto done;
 	xsdk_gpu_set_target(W, H);
-	xsdk_gpu_resolve(address, W, H, 0xFF101018);
+	xsdk_gpu_resolve(address, W, H, 0xFF000000);
 	xsdk_present_end();
 	for (unsigned frame = 0;; frame++) {
 		INPUT_STATE in = { 0 };
@@ -141,7 +141,7 @@ static const char *explore(const char *dir, const char *file)
 			xsdk_gpu_set_vertices(1, xsdk_gpu_address(c->attr), c->verts * 12);
 			xsdk_gpu_draw(XSDK_PRIMITIVE_TRIANGLE_LIST, c->verts);
 		}
-		xsdk_gpu_resolve(address, W, H, 0xFF101018);
+		xsdk_gpu_resolve(address, W, H, 0xFF000000);
 		xsdk_present_end();
 	}
 	result = 0;
