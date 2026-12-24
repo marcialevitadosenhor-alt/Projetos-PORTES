@@ -5,7 +5,7 @@ Chart-only: Lua/HScript, custom events, shaders, stages and cutscenes are not ex
 import argparse, json, pathlib, re, struct, zipfile
 
 MAX_NOTES = 20000
-REC = struct.Struct(">IHBBBB")
+REC = struct.Struct(">IHBBB3x")
 
 def read_json(z, name):
     return json.loads(z.read(name).decode("utf-8-sig"))
@@ -41,7 +41,7 @@ def extract_chart(z, name):
         return None, f"{len(out)} notas excedem limite CHR1 ({MAX_NOTES})"
     blob = bytearray(b"CHR1" + struct.pack(">I", len(out)))
     for row in out:
-        blob += REC.pack(*row, 0)
+        blob += REC.pack(*row)
     return bytes(blob), None
 
 def chart_paths(z, game):
@@ -68,7 +68,7 @@ def main():
     out = pathlib.Path(args.out)
     dest = out / "mods"
     dest.mkdir(parents=True, exist_ok=True)
-    manifest = {"format":"GABS_MODS_V1","note_format":"CHR1","mods":[],
+    manifest = {"format":"GABS_MODS_V1","note_format":"CHR1","record_bytes":REC.size,"mods":[],
       "limitations":["Apenas charts FNF padrao sao convertidos.",
       "Scripts Lua/HScript, eventos customizados, shaders, stages e cutscenes nao sao executados.",
       "Audio e sprites precisam de conversao propria antes de serem usados no Xbox 360."]}
