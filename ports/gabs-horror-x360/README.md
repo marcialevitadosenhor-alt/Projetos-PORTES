@@ -32,7 +32,7 @@ Original: GDevelop (JavaScript, PixiJS/Three.js) em Electron. Nao ha codigo nati
 - `Banban`: 501 objetos 3D, 2532780 vertices visiveis e 731 malhas de colisao na conversao atual.
 - Compilacao GitHub Actions concluida e artefato `GabsHorror360` gerado (aprox. 335 MiB). Sucesso de compilacao nao equivale a teste no Xbox 360.
 
-## Onde parou / proximos passos
+## Esquiva QT — base de temporizacao (24/12/2026)\n- `rhythm.h` agora representa os tempos originais em milissegundos: janela de 222 ms e recarga adicional de 102 ms; a janela usa o relogio da musica e a cobertura do impacto respeita `Due <= DodgeUntil`.\n- `rules_test.c` cobre inicio, limites exatos da janela, impacto dentro/fora e bloqueio durante a recarga.\n- Importante: isto implementa e testa a regra temporal, mas ainda nao liga o comando de esquiva ao controle do jogador, animacao `hey`, audio `qt_dodge01.ogg` ou fila real de impactos. O dreno continuo tambem segue pendente ate confirmar sua unidade e ponto de aplicacao no evento original.\n\n## Onde parou / proximos passos
 - Testar no console a ultima release (nada foi testado em hardware ate agora).
 - Termination: o evento normal de `code12.js` agora aplica `LossMultiplier=2.175` e ganho de vida `1.085`; as demais musicas mantem multiplicadores base 1. Ainda falta portar mudancas dinamicas de dificuldade/evento ao longo da musica.
 - Dreno de vida (`HealthDrain`), esquiva (`Dodge*`) e eventos de camera das musicas: nao portados.
