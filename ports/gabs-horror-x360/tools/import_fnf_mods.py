@@ -11,7 +11,11 @@ def read_json(z, name):
     return json.loads(z.read(name).decode("utf-8-sig"))
 
 def payload(data):
-    return data.get("song", data) if isinstance(data, dict) else {}
+    if not isinstance(data, dict):
+        return {}
+    nested = data.get("song")
+    # Kade stores song as a title string; Psych may wrap chart data in an object.
+    return nested if isinstance(nested, dict) else data
 
 def extract_chart(z, name):
     song = payload(read_json(z, name))
