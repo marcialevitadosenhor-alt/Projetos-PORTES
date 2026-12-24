@@ -187,6 +187,11 @@ static const char *play(const Song *s)
 		old = b;
 		if (hit & INPUT_GAMEPAD_BACK) break;
 		if (hit & INPUT_GAMEPAD_START) { paused = !paused; choice = 0; }
+		// No original, Space inicia a esquiva somente em Termination; R3 e a adaptacao para o controle Xbox.
+		if (!paused && p.termination && (hit & INPUT_GAMEPAD_RIGHT_THUMB) && dodge_start(&p, now)) {
+			rating = "ESQUIVA";
+			rating_until = now + 400;
+		}
 		else if (paused) {
 			if (hit & INPUT_GAMEPAD_DPAD_UP) { choice = (choice + 2) % 3; ui_move_sound(); }
 			if (hit & INPUT_GAMEPAD_DPAD_DOWN) { choice = (choice + 1) % 3; ui_move_sound(); }
