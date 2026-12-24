@@ -111,8 +111,7 @@ static const char *play(const Song *s)
 	if (!n || !adpcm_open(&song, path)) { free(n); return "Falha ao carregar musica"; }
 	const char *result = "Musica interrompida";
 	Play p;
-	play_init(&p);
-	p.termination = !strncmp(s->name, "termination", 11);
+	play_init_song(&p, !strncmp(s->name, "termination", 11));
 	// Calcula uma vez a maior duracao de hold para limitar os scans ao trecho ativo.
 	for (int i = 0; i < count; i++)
 		if (n[i].len > p.max_hold_ms) p.max_hold_ms = n[i].len;
