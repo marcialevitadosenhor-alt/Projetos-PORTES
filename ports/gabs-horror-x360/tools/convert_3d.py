@@ -342,7 +342,7 @@ def main():
     data, res = resources()
     out.mkdir(parents=True, exist_ok=True)
     globs = {o["name"]: o for o in data["objects"]}
-    cache, worlds = {}, []
+    cache, worlds, conversion_errors = {}, [], []
     def glb(name):
         if name not in cache:
             try:
@@ -350,7 +350,8 @@ def main():
                 if file is None: raise FileNotFoundError(f"recurso 3D ausente: {name}")
                 cache[name] = Glb(file)
             except (OSError, ValueError) as e:
-                print("  modelo ignorado", name, e); cache[name] = None
+                conversion_errors.append(f"modelo {name}: {e}")
+                print("  ERRO: modelo nao convertido", name, e); cache[name] = None
         return cache[name]
 
     def save(title, scene):
@@ -381,12 +382,17 @@ def main():
                 scene.start = (inst.get("x", 0), inst.get("z", 0) + h, inst.get("y", 0), h)
                 continue
             try:
-                if o["type"] == "Scene3D::Cube3DObject": place_cube(scene, res, c, inst)
-                elif glb(c["modelResourceName"]):
+                if o["type"] == "Scene3D::Cube3DObject":
+                    place_cube(scene, res, c, inst)
+                else:
+                    model = glb(c["modelResourceName"])
+                    if model is None:
+                        raise ValueError(f"modelo ausente: {c.get('modelResourceName')}")
                     # Cenas grandes mantem amostras de animacao; uma unica pose congelava personagens.
-                    place_model(scene, glb(c["modelResourceName"]), c, inst, 12 if len(three) <= 50 else 6)
+                    place_model(scene, model, c, inst, 12 if len(three) <= 50 else 6)
             except (KeyError, ValueError, OSError) as e:
-                print("  objeto ignorado", o["name"], repr(e))
+                conversion_errors.append(f"{l['name']}/{o['name']}: {e}")
+                print("  ERRO: objeto 3D nao convertido", o["name"], repr(e))
         # fases sem malha de colisao propria: o que aparece parado vira chao e parede
         if not scene.solid:
             scene.solid = [g[2] for lst in scene.static.values() for g in lst]
@@ -427,9 +433,9 @@ def main():
             if not ok:
                 missing.append(layout["name"])
     (out / "worlds_audit.txt").write_text("".join(audit))
-    if "Banban" in missing:
-        raise RuntimeError("A fase 3D Banban nao foi exportada; consulte worlds_audit.txt")
     if missing:
-        print("ATENCAO: layouts 3D sem geometria exportavel:", ", ".join(missing))
+        conversion_errors.extend(f"fase sem geometria exportada: {name}" for name in missing)
+    if conversion_errors:
+        raise RuntimeError("Conversao 3D incompleta; consulte worlds_audit.txt: " + " | ".join(conversion_errors[:20]))
 
 main()
