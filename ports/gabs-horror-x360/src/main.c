@@ -59,6 +59,32 @@ static unsigned pad(void)
 	return XamInputGetState(0, 0, &in) == ERROR_SUCCESS ? in.gamepad.buttons : 0;
 }
 
+static int training;
+static int records[64];
+#define RECORDS "game:\\recordes.txt"
+static void load_records(void)
+{
+	FILE *f = fopen(RECORDS, "rb");
+	if (!f) return;
+	char line[96], name[48];
+	int score;
+	while (fgets(line, sizeof line, f))
+		if (sscanf(line, "%47[^|]|%d", name, &score) == 2)
+			for (int i = 0; i < assets.count; i++)
+				if (!strcmp(name, assets.songs[i].name)) records[i] = score;
+	fclose(f);
+}
+static void save_records(void)
+{
+	FILE *f = fopen(RECORDS, "wb");
+	if (!f) { xsdk_log_write("sem permissao para gravar recordes"); return; }
+	for (int i = 0; i < assets.count; i++)
+		if (records[i]) fprintf(f, "%s|%d\n", assets.songs[i].name, records[i]);
+	fclose(f);
+}
+
+static const char RESTART[] = "";
+
 static const char *play(const Song *s)
 {
 	char path[128];
@@ -68,15 +94,24 @@ static const char *play(const Song *s)
 	snprintf(path, sizeof path, DIR "%s.wav", s->audio);
 	if (!n || !adpcm_open(&song, path)) { free(n); return "Falha ao carregar musica"; }
 	const char *result = "Musica interrompida";
-	draw_menu(canvas, &assets, 0, (int)(s - assets.songs), ultra, "Carregando...");
+	Play p;
+	play_init(&p);
+	draw_menu(canvas, &assets, 0, (int)(s - assets.songs), ultra, "", "Carregando...");
 	show();
 	if (!load_scene(&scene, DIR, s->scene)) xsdk_log_write("sem cena para %s", s->name);
 	pthread_t thread;
+	int finished = 0;
 	stop = paused = ended = 0;
+	// contagem regressiva antes da musica
+	static const char *const count_text[4] = { "3", "2", "1", "VAI!" };
+	for (int k = 0; k < 4; k++) {
+		draw_play(canvas, &assets, n, count, &p, 0, 0, count_text[k], &scene);
+		if (!show()) break;
+		xsdk_thread_sleep(600);
+	}
 	if (!NT_SUCCESS(xsdk_audio_open(XSDK_AUDIO_FRAMES_AHEAD_MAX))) { result = "Falha no audio"; goto close_file; }
 	if (pthread_create(&thread, 0, feed, 0)) { result = "Falha na thread"; goto close_audio; }
-	Play p;
-	play_init(&p);
+	int choice = 0;
 	unsigned old = pad();
 	XsdkAudioStats stats;
 	const char *rating = "";
@@ -88,7 +123,17 @@ static const char *play(const Song *s)
 		const unsigned b = pad(), hit = b & ~old;
 		old = b;
 		if (hit & INPUT_GAMEPAD_BACK) break;
-		if (hit & INPUT_GAMEPAD_START) paused = !paused;
+		if (hit & INPUT_GAMEPAD_START) { paused = !paused; choice = 0; }
+		else if (paused) {
+			if (hit & INPUT_GAMEPAD_DPAD_UP) choice = (choice + 2) % 3;
+			if (hit & INPUT_GAMEPAD_DPAD_DOWN) choice = (choice + 1) % 3;
+			if (hit & INPUT_GAMEPAD_A) {
+				if (choice == 1) { result = RESTART; break; }
+				if (choice == 2) break;
+				paused = 0;
+				continue; // o A desta escolha nao vale como nota
+			}
+		}
 		// esquerda, baixo, cima, direita: direcional ou X, A, Y, B
 		const unsigned mask[4] = { INPUT_GAMEPAD_DPAD_LEFT | INPUT_GAMEPAD_X, INPUT_GAMEPAD_DPAD_DOWN | INPUT_GAMEPAD_A,
 			INPUT_GAMEPAD_DPAD_UP | INPUT_GAMEPAD_Y, INPUT_GAMEPAD_DPAD_RIGHT | INPUT_GAMEPAD_B };
@@ -110,15 +155,15 @@ static const char *play(const Song *s)
 					sing(&scene, 1, n[i].lane, now, n[i].len);
 				}
 		}
-		draw_play(canvas, &assets, n, count, &p, now, held, paused ? "PAUSA" : now < rating_until ? rating : "", &scene);
-		if (!show()) break;
-		if (p.health <= 0) { result = "Voce perdeu"; break; }
-		if (ended || now > (int)n[count - 1].t + n[count - 1].len + 3000) {
-			static char final[64];
-			snprintf(final, sizeof final, "Fim: %d pontos, %d%% de acerto", p.score, accuracy(&p));
-			result = final;
-			break;
+		draw_play(canvas, &assets, n, count, &p, now, held, !paused && now < rating_until ? rating : "", &scene);
+		if (paused) {
+			static const char *const options[3] = { "CONTINUAR", "REINICIAR", "SAIR DA MUSICA" };
+			draw_box(canvas, &assets, "PAUSA", options, 3, choice, 220);
 		}
+		if (!show()) break;
+		if (training && p.health < 0.05f) p.health = 0.05f;
+		const int won = ended || now > (int)n[count - 1].t + n[count - 1].len + 3000;
+		if (p.health <= 0 || won) { finished = won && p.health > 0 ? 2 : 1; break; }
 	}
 	stop = 1;
 	pthread_join(thread, 0);
@@ -127,6 +172,21 @@ close_audio:
 close_file:
 	fclose(song.f);
 	free(n);
+	if (finished) {
+		const int i = (int)(s - assets.songs), record = !training && finished == 2 && p.score > records[i];
+		if (record) { records[i] = p.score; save_records(); }
+		draw_results(canvas, &assets, s->name, &p, finished == 2, record, training);
+		unsigned old_b = pad();
+		while (show()) {
+			const unsigned b = pad(), hit = b & ~old_b;
+			old_b = b;
+			// show() inverte os bytes do canvas: redesenha a cada quadro
+			if (hit & INPUT_GAMEPAD_Y) return RESTART;
+			if (hit & (INPUT_GAMEPAD_A | INPUT_GAMEPAD_BACK)) break;
+			draw_results(canvas, &assets, s->name, &p, finished == 2, record, training);
+		}
+		return 0;
+	}
 	return result;
 }
 
@@ -172,29 +232,39 @@ int main(void)
 	status = xsdk_texture_init(&frame, XSDK_FORMAT_A8R8G8B8, W, H, 1, true);
 	if (!NT_SUCCESS(status)) return fail("Falha na textura da tela", status);
 	if (!world_init()) xsdk_log_write("FAIL: shaders 3D");
-	int sel[2] = { 0 }, mode = 0;
+	int sel[2] = { 0 }, mode = 0, held_frames = 0;
+	load_records();
 	unsigned old = 0;
 	const char *message = 0;
 	for (;;) {
-		const unsigned b = pad(), hit = b & ~old;
+		const unsigned b = pad();
+		unsigned hit = b & ~old;
 		old = b;
+		// direcional segurado continua andando
+		held_frames = b & (INPUT_GAMEPAD_DPAD_UP | INPUT_GAMEPAD_DPAD_DOWN) ? held_frames + 1 : 0;
+		if (held_frames > 14 && held_frames % 3 == 0) hit |= b & (INPUT_GAMEPAD_DPAD_UP | INPUT_GAMEPAD_DPAD_DOWN);
 		const int count = mode ? assets.nworlds : assets.count;
 		if (hit & INPUT_GAMEPAD_BACK) break;
 		if (hit & INPUT_GAMEPAD_Y && assets.nworlds) { mode ^= 1; message = 0; continue; }
 		if (hit & INPUT_GAMEPAD_X) ultra ^= 1;
+		if (hit & INPUT_GAMEPAD_START) training ^= 1;
+		if (hit & INPUT_GAMEPAD_LEFT_SHOULDER) sel[mode] = sel[mode] >= 12 ? sel[mode] - 12 : 0;
+		if (hit & INPUT_GAMEPAD_RIGHT_SHOULDER) sel[mode] = sel[mode] + 12 < count ? sel[mode] + 12 : count - 1;
 		if (hit & INPUT_GAMEPAD_DPAD_UP) sel[mode] = (sel[mode] + count - 1) % count;
 		if (hit & INPUT_GAMEPAD_DPAD_DOWN) sel[mode] = (sel[mode] + 1) % count;
 		if (hit & INPUT_GAMEPAD_A) {
 			if (mode) {
-				draw_menu(canvas, &assets, mode, sel[mode], ultra, "Carregando...");
+				draw_menu(canvas, &assets, mode, sel[mode], ultra, "", "Carregando...");
 				show();
 				message = explore(DIR, assets.worlds[sel[mode]].file, ultra);
 			} else {
-				message = play(&assets.songs[sel[mode]]);
+				do message = play(&assets.songs[sel[mode]]); while (message == RESTART);
 			}
 			old = pad();
 		}
-		draw_menu(canvas, &assets, mode, sel[mode], ultra, message ? message
+		char info[40] = "LB/RB: pagina";
+		if (!mode) snprintf(info, sizeof info, "RECORDE:%d %s", records[sel[0]], training ? "[TREINO]" : "START:treino");
+		draw_menu(canvas, &assets, mode, sel[mode], ultra, info, message ? message
 			: mode ? "A:abrir Y:musicas BACK:sair" : "A:jogar Y:3D BACK:sair");
 		if (!show()) break;
 	}

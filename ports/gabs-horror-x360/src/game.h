@@ -180,13 +180,57 @@ static void text(uint32_t *c, const Assets *a, int x, int y, uint32_t color, con
 		if (g > 0 && g < 96) sprite(c, &a->font, g % 16 * 20, g / 16 * 32, 20, 32, x, y, color);
 	}
 }
+static void big_text(uint32_t *c, const Assets *a, int y, uint32_t color, int k, const char *s)
+{
+	int x = (W - (int)strlen(s) * 18 * k) / 2;
+	for (; *s; s++, x += 18 * k) {
+		int g = (unsigned char)*s - 32;
+		if (g <= 0 || g >= 96) continue;
+		for (int j = 0; j < 32 * k; j++)
+			for (int i = 0; i < 20 * k; i++)
+				if (x + i >= 0 && x + i < W && y + j >= 0 && y + j < H
+					&& a->font.px[(g / 16 * 32 + j / k) * a->font.w + g % 16 * 20 + i / k] >> 24 > 127)
+					c[(y + j) * W + x + i] = color;
+	}
+}
+// Caixa vermelha com opcoes; a escolhida ganha a barra.
+static void draw_box(uint32_t *c, const Assets *a, const char *title, const char *const *opt, int n, int sel, int y)
+{
+	rect(c, 396, y - 4, 488, 90 + n * 44, 0xFF9A0C0C);
+	rect(c, 400, y, 480, 82 + n * 44, 0xFF140406);
+	big_text(c, a, y + 12, 0xFFFF2A2A, 2, title);
+	for (int i = 0; i < n; i++) {
+		if (i == sel) rect(c, 420, y + 80 + i * 44 - 3, 440, 38, 0xFFC0101A);
+		big_text(c, a, y + 80 + i * 44, 0xFFFFFFFF, 1, opt[i]);
+	}
+}
+static const char *rank_of(int acc) { return acc >= 95 ? "S" : acc >= 85 ? "A" : acc >= 70 ? "B" : acc >= 50 ? "C" : "D"; }
+static void draw_results(uint32_t *c, const Assets *a, const char *name, const Play *p, int won, int record, int training)
+{
+	memcpy(c, a->stage.px, W * H * 4);
+	rect(c, 236, 36, 808, 648, 0xFF9A0C0C);
+	rect(c, 240, 40, 800, 640, 0xFF140406);
+	big_text(c, a, 60, 0xFFFF2A2A, 3, won ? "FASE COMPLETA" : "VOCE PERDEU");
+	big_text(c, a, 170, 0xFFC8A8A8, 1, name);
+	big_text(c, a, 220, 0xFFFFD040, 6, rank_of(accuracy(p)));
+	char s[64];
+	snprintf(s, sizeof s, "PONTOS: %d", p->score);
+	big_text(c, a, 430, 0xFFFFFFFF, 2, s);
+	snprintf(s, sizeof s, "PRECISAO: %d%%   MAIOR COMBO: %d", accuracy(p), p->best);
+	big_text(c, a, 505, 0xFFFFFFFF, 1, s);
+	snprintf(s, sizeof s, "ACERTOS: %d   ERROS: %d", p->hits, p->misses);
+	big_text(c, a, 545, 0xFFFFFFFF, 1, s);
+	big_text(c, a, 590, 0xFF60FF60, 1, training ? "MODO TREINO (sem recorde)" : record ? "NOVO RECORDE!" : "");
+	big_text(c, a, 635, 0xFFA0A0A0, 1, "A: voltar   Y: jogar de novo");
+}
 // worlds != 0 mostra a lista de cenarios e modelos 3D no lugar das musicas.
-static void draw_menu(uint32_t *c, const Assets *a, int worlds, int sel, int ultra, const char *message)
+static void draw_menu(uint32_t *c, const Assets *a, int worlds, int sel, int ultra, const char *info, const char *message)
 {
 	memcpy(c, a->bg.px, W * H * 4);
 	rect(c, 36, 56, 568, 628, 0xFF9A0C0C);
 	rect(c, 40, 60, 560, 620, 0xFF140406);
-	text(c, a, 70, 80, 0xFFFF2A2A, worlds ? "CENARIOS E MODELOS 3D" : "GABS HORROR 3D  v12");
+	text(c, a, 70, 80, 0xFFFF2A2A, worlds ? "CENARIOS E MODELOS 3D" : "GABS HORROR 3D  v13");
+	text(c, a, 70, 108, 0xFFFFD040, info);
 	const int count = worlds ? a->nworlds : a->count;
 	for (int i = sel / 12 * 12; i < count && i < sel / 12 * 12 + 12; i++)
 	{
@@ -231,5 +275,5 @@ static void draw_play(uint32_t *c, const Assets *a, const Note *n, int count, co
 	text(c, a, 360, 670, 0xFFFFFFFF, s);
 	rect(c, 340, 640, 600, 18, 0xFFB02020);
 	rect(c, 340, 640, (int)(600 * p->health), 18, 0xFF30D030);
-	text(c, a, 420, 340, 0xFFFFFF40, message);
+	big_text(c, a, 300, 0xFFFFFF40, 3, message);
 }
