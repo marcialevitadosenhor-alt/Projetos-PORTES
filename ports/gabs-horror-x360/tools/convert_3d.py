@@ -367,7 +367,7 @@ def runtime_script_instances(root, layout, objects):
         except (OSError, UnicodeError):
             continue
         maps = {}
-        for m in re.finditer(r'(gdjs\.[A-Za-z0-9_$]+\.mapOf[A-Za-z0-9_$]+)\s*=\s*Hashtable\.newFrom\(\{\s*"([^"]+)"\s*:\s*gdjs\.[A-Za-z0-9_$]+\.(GDA[A-Za-z0-9_$]+)Objects\d+', source):
+        for m in re.finditer(r'(gdjs\.[A-Za-z0-9_$]+\.mapOf[A-Za-z0-9_$]+)\s*=\s*Hashtable\.newFrom\(\{\s*"([^"]+)"\s*:\s*gdjs\.[A-Za-z0-9_$]+\.(GD[A-Za-z0-9_$]+)Objects\d+', source):
             maps[m.group(1)] = (m.group(2), m.group(3))
         for call in re.finditer(r'gdjs\.evtTools\.object\.createObjectOnScene\(runtimeScene,\s*(gdjs\.[A-Za-z0-9_$]+\.mapOf[A-Za-z0-9_$]+),\s*(-?[0-9.]+),\s*(-?[0-9.]+),\s*"[^"]*"\)', source):
             map_name, x, y = call.group(1), float(call.group(2)), float(call.group(3))
