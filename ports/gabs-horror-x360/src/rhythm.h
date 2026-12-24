@@ -12,6 +12,13 @@ enum { NOTE_NORMAL, NOTE_HURT, NOTE_SUICIDE, NOTE_MUDDLE, NOTE_MAJIN, HIT_WINDOW
 // Armadilhas: Hurt, Suicide e Muddle nao devem ser tocadas.
 static inline int avoid(const Note *n) { return n->kind == NOTE_HURT || n->kind == NOTE_SUICIDE || n->kind == NOTE_MUDDLE; }
 static inline void play_init(Play *p) { *p = (Play){ .health = 0.5f, .loss_multiplier = 1.0f, .gain_multiplier = 1.0f }; }
+// Valores do evento normal de Termination extraidos de code12.js.
+static inline void play_init_song(Play *p, int termination)
+{
+	play_init(p);
+	p->termination = !!termination;
+	if (p->termination) play_set_multipliers(p, 2.175f, 1.085f);
+}
 static inline void play_set_multipliers(Play *p, float loss, float gain)
 {
 	p->loss_multiplier = loss >= 0.0f ? loss : 0.0f;
