@@ -322,17 +322,20 @@ static void draw_menu(uint32_t *c, const Assets *a, int worlds, int sel, const C
 	snprintf(line, sizeof line, "R3 ATRASO DO AUDIO: %d ms", cfg->offset);
 	text(c, a, 40, 670, 0xFFC0C0C0, line);
 }
+static void blend(uint32_t *c, int x, int y, int w, int h, uint32_t color, unsigned a);
 // Tela de abertura Caos Coringa: video vivo, pulso vermelho, aneis e scanlines.
 static void menu_ring(uint32_t *c, int cx, int cy, int radius, int phase)
 {
-    for (int a = 0; a < 360; a += 3) {
-        int x = cx + (radius * (a % 90 == 0 ? 1000 : 999) / 1000) * 0;
-        (void)x;
-        // circulo barato sem trigonometria: oito segmentos simetricos
-        int xx = cx + (radius * (a < 90 ? 90-a : a < 180 ? a-90 : a < 270 ? 270-a : a-270)) / 90;
-        int yy = cy + (radius * (a < 90 ? a : a < 180 ? 180-a : a < 270 ? a-180 : 360-a)) / 90;
-        if ((a / 3 + phase) % 4 == 0 && xx >= 0 && xx < W && yy >= 0 && yy < H)
-            c[yy * W + xx] = 0xFFFF9A18;
+    int x = radius, y = 0, err = 1 - radius, step = 0;
+    while (x >= y) {
+        const int px[8] = { cx+x, cx+y, cx-y, cx-x, cx-x, cx-y, cx+y, cx+x };
+        const int py[8] = { cy+y, cy+x, cy+x, cy+y, cy-y, cy-x, cy-x, cy-y };
+        for (int i = 0; i < 8; i++, step++)
+            if ((step + phase) % 5 != 0 && px[i] >= 0 && px[i] < W && py[i] >= 0 && py[i] < H)
+                c[py[i] * W + px[i]] = 0xFFFF9A18;
+        y++;
+        if (err < 0) err += 2 * y + 1;
+        else { x--; err += 2 * (y - x) + 1; }
     }
 }
 static void draw_title_menu(uint32_t *c, const Assets *a, int ms, int selected, int page, const Config *cfg)
