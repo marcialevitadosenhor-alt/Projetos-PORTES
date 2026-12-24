@@ -35,7 +35,8 @@ Original: GDevelop (JavaScript, PixiJS/Three.js) em Electron. Nao ha codigo nati
 ## Esquiva QT — base de temporizacao (24/12/2026)
 - `rhythm.h` representa os tempos originais em milissegundos: janela de 222 ms e recarga adicional de 102 ms; a janela usa o relogio da musica e a cobertura do impacto respeita `Due <= DodgeUntil`.
 - `rules_test.c` cobre inicio, limites exatos da janela, impacto dentro/fora e bloqueio durante a recarga.
-- Importante: isto implementa e testa a regra temporal, mas ainda nao liga o comando de esquiva ao controle do jogador, animacao `hey`, audio `qt_dodge01.ogg` ou fila real de impactos. O dreno continuo tambem segue pendente ate confirmar sua unidade e ponto de aplicacao no evento original.
+- O evento original confirma que a esquiva so pode ser acionada em `Termination`, com gameplay pronto, fora de Botplay, por Space ou `SpacePressed`. No porte, R3 foi adotado como equivalente de Space no controle Xbox; o indicador `ESQUIVA` aparece durante os 222 ms e respeita os 102 ms de recarga.
+- Ainda pendem a animacao original `hey`, o audio `qt_dodge01.ogg` e a conexao com a fila real de impactos (`Pending`/`ImpactCursor`), portanto a esquiva ainda nao evita dano real no jogo. O dreno continuo tambem segue pendente ate confirmar sua unidade e ponto de aplicacao no evento original.
 
 ## Onde parou / proximos passos
 - Testar no console a ultima release (nada foi testado em hardware ate agora).
