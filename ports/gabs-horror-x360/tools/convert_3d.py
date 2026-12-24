@@ -377,7 +377,10 @@ def main():
     for l in data["layouts"]:
         if l["name"] in ("luna_end", "Only Up", "Only Up Chained"):
             print("  DIAGNOSTICO LAYOUT:", l["name"], "keys=", sorted(l.keys()))
-            print("  DIAGNOSTICO INSTANCIAS:", [(i.get("name"), objs_type) for i in l.get("instances", []) for objs_type in [next((o.get("type") for o in data.get("objects", []) if o.get("name") == i.get("name")), "local/nao encontrado")]])
+            local_objects = {o["name"]: o for o in l.get("objects", [])}
+            print("  DIAGNOSTICO TIPOS LOCAIS:", sorted({o.get("type", "?") for o in local_objects.values()}))
+            print("  DIAGNOSTICO OBJETOS 3D:", [(n, o.get("type"), o.get("content", {})) for n, o in local_objects.items() if "3D" in o.get("type", "")][:80])
+            print("  DIAGNOSTICO INSTANCIAS:", [(i.get("name"), local_objects.get(i.get("name"), globs.get(i.get("name"), {})).get("type", "nao encontrado")) for i in l.get("instances", [])])
             print("  DIAGNOSTICO EVENTOS:", json.dumps(l.get("events", l.get("eventsSheet", {})), ensure_ascii=False)[:12000])
         if ONLY and l["name"] not in ONLY: continue
         objs = {**globs, **{o["name"]: o for o in l["objects"]}}
