@@ -44,6 +44,13 @@ Original: GDevelop (JavaScript, PixiJS/Three.js) em Electron. Nao ha codigo nati
 - Logica das cenas 3D (eventos, objetos em tempo de execucao, luzes, sprites 3D).
 - Efeitos visuais de Muddle: nao investigados.
 
+## Menu de terror — revisao atual (24/12/2026)
+- Tela inicial com identidade Sonic.EXE, titulo Gabs Horror 3D, fundo de video com zoom pulsante, olhos iluminados, falhas CRT e scanlines.
+- Opcoes navegaveis no controle: JOGAR, OPCOES, CREDITOS e SAIR; paginas de opcoes e creditos; credito dedicado a Sr. Caos Coringa e CarlosDelop.
+- Sons sintetizados de navegacao (660 Hz) e confirmacao (880 Hz), com espera pela reproducao antes de fechar o audio.
+- O menu usa o video de fundo ja convertido em `data/menu.vid`; a fotografia enviada como referencia ainda nao foi incorporada.
+- GitHub Actions no commit `991d87a8` concluiu com sucesso e publicou o artefato `GabsHorror360` (351.393.555 bytes). Isso confirma compilacao automatica, nao teste fisico no Xbox 360.
+
 ## Estado
 - `main.c`: lista de 32 musicas, audio, notas, pontos, vida, pausa. **Ainda nao testado em console.**
 - No PC: audio decodificado identico ao ffmpeg, quadro de jogo conferido, robo completa os 32 charts.
