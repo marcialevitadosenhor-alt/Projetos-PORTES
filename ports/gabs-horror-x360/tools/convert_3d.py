@@ -18,6 +18,18 @@ def resources():
     d = json.JSONDecoder().raw_decode(s[s.index("{"):])[0]
     return d, {norm_resource(r["name"]): r["file"] for r in d["resources"]["resources"]}
 
+_resource_files = None
+
+def resource_path(res, name):
+    global _resource_files
+    raw = res.get(norm_resource(name), str(name).replace("\\\\", "/").replace("\\", "/"))
+    path = src / raw
+    if path.is_file():
+        return path
+    if _resource_files is None:
+        _resource_files = {p.name.lower(): p for p in src.rglob("*") if p.is_file()}
+    return _resource_files.get(pathlib.PurePosixPath(norm_resource(raw)).name)
+
 def qmat(q):
     x, y, z, w = q
     return np.array([[1-2*(y*y+z*z), 2*(x*y-z*w), 2*(x*z+y*w)],
@@ -290,8 +302,14 @@ def place_cube(scene, res, c, inst):
     for face, quad in FACES.items():
         if not c.get(f"{face}FaceVisible", True): continue
         name = c.get(f"{face}FaceResourceName", "")
-        file = res.get(norm_resource(name), name).replace("\\\\", "/").replace("\\", "/")
-        img = Image.open(src / file).convert("RGBA") if file and (src / file).is_file() else None
+        file = resource_path(res, name) if name else None
+        try:
+            if file is None and name: raise FileNotFoundError(f"textura de cubo ausente: {name}")
+            if file is not None:
+                with Image.open(file) as image_file: img = image_file.convert("RGBA").copy()
+            else: img = None
+        except (OSError, ValueError) as e:
+            print("  textura 3D ignorada", name, repr(e)); img = None
         if img is None and scene.collider:
             g = (np.array(quad, float) * dim + corner - center) @ turn.T + center
             scene.solid.append(g[[0, 1, 2, 0, 2, 3]][:, [0, 2, 1]])
@@ -322,7 +340,10 @@ def main():
     cache, worlds = {}, []
     def glb(name):
         if name not in cache:
-            try: cache[name] = Glb(src / res.get(norm_resource(name), name.replace("\\\\", "/").replace("\\", "/")))
+            try:
+                file = resource_path(res, name)
+                if file is None: raise FileNotFoundError(f"recurso 3D ausente: {name}")
+                cache[name] = Glb(file)
             except (OSError, ValueError) as e:
                 print("  modelo ignorado", name, e); cache[name] = None
         return cache[name]
