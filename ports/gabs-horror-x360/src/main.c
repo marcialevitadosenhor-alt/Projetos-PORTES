@@ -113,6 +113,9 @@ static const char *play(const Song *s)
 	Play p;
 	play_init(&p);
 	p.termination = !strncmp(s->name, "termination", 11);
+	// Calcula uma vez a maior duracao de hold para limitar os scans ao trecho ativo.
+	for (int i = 0; i < count; i++)
+		if (n[i].len > p.max_hold_ms) p.max_hold_ms = n[i].len;
 	draw_menu(canvas, &assets, 0, (int)(s - assets.songs), &cfg, 0, "", "Carregando...");
 	show();
 	if (!load_scene(&scene, DIR, s->scene)) xsdk_log_write("sem cena para %s", s->name);
@@ -168,11 +171,13 @@ static const char *play(const Song *s)
 			hold(&p, n, count, held, now, now - last);
 			last = now;
 			expire(&p, n, count, now);
-			for (int i = 0; i < count && (int)n[i].t <= now; i++)
-				if (!n[i].player && !n[i].done) {
-					n[i].done = 1;
-					sing(&scene, 1, n[i].lane, now, n[i].len);
+			while (p.opponent_cursor < count && (int)n[p.opponent_cursor].t <= now) {
+				Note *note = &n[p.opponent_cursor++];
+				if (!note->player && !note->done) {
+					note->done = 1;
+					sing(&scene, 1, note->lane, now, note->len);
 				}
+			}
 		}
 		draw_play(canvas, &assets, n, count, &p, now, held, !paused && now < rating_until ? rating : "", &scene);
 		if (paused) {
