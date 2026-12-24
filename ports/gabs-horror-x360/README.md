@@ -8,6 +8,18 @@ Original: GDevelop (JavaScript, PixiJS/Three.js) em Electron. Nao ha codigo nati
 - Fundo do menu animado (assets/menu.mp4). Cada cenario de musica carregado do seu proprio arquivo e enquadrado.
 - 3D: malhas de colisao deixam de ser desenhadas e passam a ser colisao (andar; Y alterna camera livre); descarte por camera/distancia.
 
+## Armadilhas (24/12/2026)
+- Suicide (happy) e Muddle (bacon-hard) agora sao armadilhas, como no `code12.js`: nao tocar; deixar passar nao custa nada. Antes o jogo obrigava a acerta-las.
+- Danos (multiplicador de perda 1): Suicide 2,75%, Muddle 3,5% e -10 pontos, Hurt 15% (2,4% em Termination). Majin e nota normal.
+- Teste: `cc src/rules_test.c -o /tmp/rules && /tmp/rules`; robo (`src/host_test.c`) completou os 32 charts.
+
+## Onde parou / proximos passos
+- Testar no console a ultima release (nada foi testado em hardware ate agora).
+- Multiplicador de perda por dificuldade/evento (`LossMultiplier`, eventos `newLossMultiplier` no `code12.js`): o port usa sempre 1.
+- Dreno de vida (`HealthDrain`), esquiva (`Dodge*`) e eventos de camera das musicas: nao portados.
+- Logica das cenas 3D (eventos, objetos em tempo de execucao, luzes, sprites 3D).
+- Efeitos visuais de Muddle: nao investigados.
+
 ## Estado
 - `main.c`: lista de 32 musicas, audio, notas, pontos, vida, pausa. **Ainda nao testado em console.**
 - No PC: audio decodificado identico ao ffmpeg, quadro de jogo conferido, robo completa os 32 charts.

@@ -112,6 +112,7 @@ static const char *play(const Song *s)
 	const char *result = "Musica interrompida";
 	Play p;
 	play_init(&p);
+	p.termination = !strncmp(s->name, "termination", 11);
 	draw_menu(canvas, &assets, 0, (int)(s - assets.songs), &cfg, 0, "", "Carregando...");
 	show();
 	if (!load_scene(&scene, DIR, s->scene)) xsdk_log_write("sem cena para %s", s->name);

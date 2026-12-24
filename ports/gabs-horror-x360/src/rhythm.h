@@ -1,9 +1,10 @@
 // Regras do jogo de ritmo, portaveis. Tempo em ms.
 #include <stdint.h>
 typedef struct { uint32_t t; uint16_t len; uint8_t lane, kind, player, done; } Note;
-typedef struct { int score, combo, best, hits, misses; float health; } Play; // health 0..1
+typedef struct { int score, combo, best, hits, misses; float health; int termination; } Play; // health 0..1
 enum { NOTE_NORMAL, NOTE_HURT, NOTE_SUICIDE, NOTE_MUDDLE, NOTE_MAJIN, HIT_WINDOW = 160 };
-static inline int avoid(const Note *n) { return n->kind == NOTE_HURT; }
+// Armadilhas, como no original: Hurt, Suicide e Muddle nao devem ser tocadas.
+static inline int avoid(const Note *n) { return n->kind == NOTE_HURT || n->kind == NOTE_SUICIDE || n->kind == NOTE_MUDDLE; }
 static inline void play_init(Play *p) { *p = (Play){ .health = 0.5f }; }
 static inline void hurt(Play *p, float v) { p->health = p->health > v ? p->health - v : 0; p->combo = 0; }
 static inline const char *press(Play *p, Note *n, int count, int lane, int now)
@@ -18,7 +19,12 @@ static inline const char *press(Play *p, Note *n, int count, int lane, int now)
 	}
 	if (!best) return 0;
 	best->done = 1;
-	if (avoid(best)) { hurt(p, 0.2f); return "EVITE!"; }
+	if (avoid(best)) { // danos do original (vida 0..100, multiplicador de perda 1)
+		hurt(p, best->kind == NOTE_SUICIDE ? 0.0275f : best->kind == NOTE_MUDDLE ? 0.035f : p->termination ? 0.024f : 0.15f);
+		if (best->kind == NOTE_MUDDLE) p->score -= 10;
+		p->misses++;
+		return "EVITE!";
+	}
 	best->done = 2; // acertada
 	p->score += bd <= 45 ? 350 : bd <= 90 ? 200 : 100;
 	p->hits++;

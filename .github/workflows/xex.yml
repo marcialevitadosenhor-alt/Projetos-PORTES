@@ -17,6 +17,7 @@ jobs:
             /.github/
             /Gabs Horror 3D.7z.*
           sparse-checkout-cone-mode: false
+      - run: cc -Wall -Wextra -Werror ports/gabs-horror-x360/src/rules_test.c -o /tmp/rules && /tmp/rules
       - uses: actions/cache@v4
         id: tc
         with:
