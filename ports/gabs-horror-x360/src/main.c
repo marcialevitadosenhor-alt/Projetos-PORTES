@@ -1,5 +1,6 @@
 // Gabs Horror 3D, Xbox 360: menu de musicas e jogo de ritmo.
 #include <pthread.h>
+#include <math.h>
 #include "adpcm.h"
 #include "game.h"
 #include "world.h"
@@ -75,6 +76,39 @@ static unsigned pad(void)
 	return XamInputGetState(0, 0, &in) == ERROR_SUCCESS ? in.gamepad.buttons : 0;
 }
 
+/* Efeitos curtos de interface: onda quadrada sintetizada, sem arquivo externo. */
+static void ui_tone(unsigned frequency, unsigned milliseconds)
+{
+	if (!frequency || !milliseconds || !NT_SUCCESS(xsdk_audio_open(2))) return;
+	const unsigned total = XSDK_AUDIO_RATE_HZ * milliseconds / 1000;
+	unsigned done = 0;
+	while (done < total) {
+		float *out;
+		if (!NT_SUCCESS(xsdk_audio_next_frame(100, &out))) break;
+		for (unsigned i = 0; i < XSDK_AUDIO_FRAME_SAMPLES; i++) {
+			const unsigned t = done + i;
+			float sample = 0.0f;
+			if (t < total) {
+				const unsigned period = XSDK_AUDIO_RATE_HZ / frequency;
+				const float envelope = t < 160 ? (float)t / 160.0f :
+					(total - t < 320 ? (float)(total - t) / 320.0f : 1.0f);
+				sample = ((t % period) < period / 2 ? 0.105f : -0.105f) * envelope;
+			}
+			out[XSDK_AUDIO_FRONT_LEFT * XSDK_AUDIO_FRAME_SAMPLES + i] = sample;
+			out[XSDK_AUDIO_FRONT_RIGHT * XSDK_AUDIO_FRAME_SAMPLES + i] = sample;
+			out[XSDK_AUDIO_CENTER * XSDK_AUDIO_FRAME_SAMPLES + i] = 0.0f;
+			out[XSDK_AUDIO_LOW_FREQUENCY * XSDK_AUDIO_FRAME_SAMPLES + i] = 0.0f;
+			out[XSDK_AUDIO_BACK_LEFT * XSDK_AUDIO_FRAME_SAMPLES + i] = 0.0f;
+			out[XSDK_AUDIO_BACK_RIGHT * XSDK_AUDIO_FRAME_SAMPLES + i] = 0.0f;
+		}
+		done += XSDK_AUDIO_FRAME_SAMPLES;
+		xsdk_audio_queue_frame();
+	}
+	xsdk_audio_close();
+}
+static void ui_move_sound(void) { ui_tone(660, 42); }
+static void ui_confirm_sound(void) { ui_tone(880, 55); }
+
 static int training;
 static int records[64];
 #define RECORDS "game:\\recordes.txt"
@@ -146,8 +180,8 @@ static const char *play(const Song *s)
 		if (hit & INPUT_GAMEPAD_BACK) break;
 		if (hit & INPUT_GAMEPAD_START) { paused = !paused; choice = 0; }
 		else if (paused) {
-			if (hit & INPUT_GAMEPAD_DPAD_UP) choice = (choice + 2) % 3;
-			if (hit & INPUT_GAMEPAD_DPAD_DOWN) choice = (choice + 1) % 3;
+			if (hit & INPUT_GAMEPAD_DPAD_UP) { choice = (choice + 2) % 3; ui_move_sound(); }
+			if (hit & INPUT_GAMEPAD_DPAD_DOWN) { choice = (choice + 1) % 3; ui_move_sound(); }
 			if (hit & INPUT_GAMEPAD_A) {
 				if (choice == 1) { result = RESTART; break; }
 				if (choice == 2) break;
@@ -266,10 +300,11 @@ int main(void)
 	for (;;) {
 		const unsigned b = pad(), hit = b & ~old;
 		old = b;
-		if (hit & INPUT_GAMEPAD_DPAD_UP) title_sel = (title_sel + 3) % 4;
-		if (hit & INPUT_GAMEPAD_DPAD_DOWN) title_sel = (title_sel + 1) % 4;
+		if (hit & INPUT_GAMEPAD_DPAD_UP) { title_sel = (title_sel + 3) % 4; ui_move_sound(); }
+		if (hit & INPUT_GAMEPAD_DPAD_DOWN) { title_sel = (title_sel + 1) % 4; ui_move_sound(); }
 		if (hit & INPUT_GAMEPAD_BACK) break;
 		if (hit & INPUT_GAMEPAD_A) {
+			ui_confirm_sound();
 			if (title_sel == 0) break;
 			if (title_sel == 1) title_page = 1;
 			if (title_sel == 2) title_page = 2;
