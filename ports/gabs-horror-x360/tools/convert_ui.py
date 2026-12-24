@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Imagens e fonte originais -> .raw (w,h BE + pixels uint32 BE 0xAARRGGBB). uso: convert_ui.py <Game> <saida>"""
-import struct, sys, pathlib
-from PIL import Image, ImageDraw, ImageFont, ImageEnhance, ImageFilter
+import struct, sys, pathlib, subprocess
+from PIL import Image, ImageDraw, ImageFont, ImageEnhance, ImageFilter, ImageFilter
 
 src, out = map(pathlib.Path, sys.argv[1:3]); out.mkdir(parents=True, exist_ok=True)
 
@@ -19,11 +19,46 @@ for x in range(160):
 bg.paste(side, (560, 0), fade)
 save("bg.raw", bg)
 save("stage.raw", ImageEnhance.Brightness(bg).enhance(0.4))
+COLOR = [(194, 75, 153), (0, 192, 255), (18, 250, 5), (249, 57, 63)]
+SPECIAL = [(120, 10, 10), (235, 235, 235), (230, 200, 20), (60, 40, 190)]  # hurt, suicide, muddle, majin
+
+def tint(im, rgb):
+    """colore a seta cinza mantendo brilho branco nas partes claras."""
+    gray, a = ImageEnhance.Contrast(im.convert("L")).enhance(1.3), im.getchannel("A")
+    out = Image.merge("RGB", [gray.point(lambda v, c=c: min(255, v * c // 170) if v < 170 else c + (255 - c) * (v - 170) // 85) for c in rgb])
+    out.putalpha(a)
+    return out
+
+def glow(im, rgb):
+    mask = Image.new("L", (im.width + 60, im.height + 60))
+    mask.paste(im.getchannel("A"), (30, 30))
+    out = Image.new("RGB", mask.size, rgb)
+    out.putalpha(mask.filter(ImageFilter.GaussianBlur(13)).point(lambda v: v * 9 // 10))
+    return out
+
 for i, d in enumerate(("Left", "Down", "Up", "Right")):
-    for name, file in (("note", f"Bf{d}Note_0_0_0.png"), ("rec", f"Bf{d}NoteStatic_0_0_0.png")):
-        im = Image.open(src / file).convert("RGBA")
-        im.thumbnail((110, 110) if name == "note" else (165, 165), Image.LANCZOS)
-        save(f"{name}{i}.raw", im)
+    note = Image.open(src / f"Bf{d}Note_0_0_0.png").convert("RGBA")
+    note.thumbnail((118, 118), Image.LANCZOS)
+    colored = tint(note, COLOR[i])
+    save(f"note{i}.raw", colored)
+    save(f"glow{i}.raw", glow(note, COLOR[i]))
+    for k, rgb in enumerate(SPECIAL):
+        im = tint(note, rgb)
+        draw = ImageDraw.Draw(im)
+        w, h = im.size
+        if k < 2:  # X de perigo
+            for line in ((w * .3, h * .3, w * .7, h * .7), (w * .7, h * .3, w * .3, h * .7)):
+                draw.line(line, fill=(255, 30, 30, 255), width=11)
+        else:
+            draw.ellipse((w * .35, h * .35, w * .65, h * .65), outline=(255, 255, 255, 255), width=7)
+        save(f"k{k + 1}_{i}.raw", im)
+    rec = Image.open(src / f"Bf{d}NoteStatic_0_0_0.png").convert("RGBA")
+    rec.thumbnail((165, 165), Image.LANCZOS)
+    save(f"rec{i}.raw", rec)
+# fundo animado do menu: 640x360 RGB565 big-endian, 15 quadros por segundo
+video = pathlib.Path(__file__).resolve().parent.parent / "assets" / "menu.mp4"
+subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-i", video, "-vf", "fps=15,scale=640:360:flags=lanczos",
+                "-pix_fmt", "rgb565be", "-f", "rawvideo", out / "menu.vid"], check=True)
 # fonte: atlas 16x6 (ASCII 32..127), celula 20x32
 font = ImageFont.truetype(str(src / "vcr.ttf"), 30)
 atlas = Image.new("RGBA", (320, 192))

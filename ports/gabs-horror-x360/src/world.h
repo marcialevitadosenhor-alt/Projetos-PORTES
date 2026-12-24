@@ -7,10 +7,10 @@
 #include "xsdk/shader.h"
 #include "xsdk/texture.h"
 
-typedef struct { int tex, frames, verts; float fps; volatile uint32_t *pos, *attr; } Chunk;
+typedef struct { int tex, frames, verts; float fps; volatile uint32_t *pos, *attr; float lo[3], hi[3]; } Chunk;
 static XsdkShader world_vs, world_ps;
 static XsdkDepthStencilState world_depth;
-static XsdkSamplerState world_sampler[2]; // 0 alto, 1 ultra
+static XsdkSamplerState world_sampler[3]; // alto, ultra, extremo
 
 static int world_init(void)
 {
@@ -25,9 +25,9 @@ static int world_init(void)
 		return 0;
 	const XsdkDepthStencil depth = { .depth_test = true, .depth_write = true, .depth_compare = XSDK_COMPARE_LESS_EQUAL };
 	xsdk_gpu_depth_stencil_state(&world_depth, &depth);
-	for (int q = 0; q < 2; q++) {
+	for (int q = 0; q < 3; q++) {
 		const XsdkSampler sampler = { .mag_filter = XSDK_FILTER_LINEAR, .min_filter = XSDK_FILTER_LINEAR,
-			.mip_filter = XSDK_FILTER_LINEAR, .max_anisotropy = q ? 16 : 2, .lod_bias = q ? -0.5f : 0,
+			.mip_filter = XSDK_FILTER_LINEAR, .max_anisotropy = q == 2 ? 16 : q ? 8 : 2, .lod_bias = q == 2 ? -0.6f : q ? -0.2f : 0.3f,
 			.address_u = XSDK_ADDRESS_WRAP, .address_v = XSDK_ADDRESS_WRAP };
 		xsdk_texture_sampler_state(&world_sampler[q], &sampler);
 	}
@@ -82,7 +82,88 @@ static void upload_mips(XsdkTexture *t, uint32_t *p, uint32_t w, uint32_t h, uin
 	}
 }
 
-static const char *explore(const char *dir, const char *file, int ultra)
+// colisao: triangulos soltos; raio de o na direcao d, devolve a distancia ou max.
+#define GN 96
+static struct { float x, z, sx, sz; int *first, *list; } grid;
+static int cell_of(float v, float min, float size) { const int i = (int)((v - min) / size); return i < 0 ? 0 : i >= GN ? GN - 1 : i; }
+// Indexa os triangulos por celula da planta: os raios sao curtos e so olham as celulas que cruzam.
+static int grid_build(const float *tri, int count)
+{
+	float lo[2] = { 1e30f, 1e30f }, hi[2] = { -1e30f, -1e30f };
+	for (int i = 0; i < count * 3; i++)
+		for (int k = 0; k < 2; k++) {
+			const float v = tri[i * 3 + k * 2];
+			if (v < lo[k]) lo[k] = v;
+			if (v > hi[k]) hi[k] = v;
+		}
+	grid.x = lo[0]; grid.z = lo[1];
+	grid.sx = (hi[0] - lo[0]) / GN + 1; grid.sz = (hi[1] - lo[1]) / GN + 1;
+	int *first = calloc(GN * GN + 1, sizeof *first), total = 0;
+	if (!first) return 0;
+	grid.first = first;
+	for (int pass = 0; pass < 2; pass++) {
+		for (int i = count - 1; i >= 0; i--) {
+			const float *t = tri + i * 9;
+			const int x0 = cell_of(fminf(t[0], fminf(t[3], t[6])), grid.x, grid.sx), x1 = cell_of(fmaxf(t[0], fmaxf(t[3], t[6])), grid.x, grid.sx);
+			const int z0 = cell_of(fminf(t[2], fminf(t[5], t[8])), grid.z, grid.sz), z1 = cell_of(fmaxf(t[2], fmaxf(t[5], t[8])), grid.z, grid.sz);
+			for (int z = z0; z <= z1; z++)
+				for (int x = x0; x <= x1; x++) {
+					if (!pass) first[z * GN + x]++, total++;
+					else grid.list[--first[z * GN + x]] = i;
+				}
+		}
+		if (!pass) {
+			for (int k = 1; k <= GN * GN; k++) first[k] += first[k - 1];
+			if (!(grid.list = malloc((size_t)total * sizeof *grid.list))) return 0;
+		}
+	}
+	return 1;
+}
+static float ray(const float *all, const float *o, const float *d, float max)
+{
+	const int x0 = cell_of(o[0], grid.x, grid.sx), x1 = cell_of(o[0] + d[0] * max, grid.x, grid.sx);
+	const int z0 = cell_of(o[2], grid.z, grid.sz), z1 = cell_of(o[2] + d[2] * max, grid.z, grid.sz);
+	for (int cz = z0 < z1 ? z0 : z1; cz <= (z0 > z1 ? z0 : z1); cz++)
+	for (int cx = x0 < x1 ? x0 : x1; cx <= (x0 > x1 ? x0 : x1); cx++)
+	for (int j = grid.first[cz * GN + cx]; j < grid.first[cz * GN + cx + 1]; j++) {
+		const float *tri = all + (size_t)grid.list[j] * 9;
+		if (d[1] != 0) { // raio vertical: descarta rapido pela planta
+			if ((tri[0] > o[0] && tri[3] > o[0] && tri[6] > o[0]) || (tri[0] < o[0] && tri[3] < o[0] && tri[6] < o[0])
+				|| (tri[2] > o[2] && tri[5] > o[2] && tri[8] > o[2]) || (tri[2] < o[2] && tri[5] < o[2] && tri[8] < o[2])) continue;
+		} else if ((tri[1] > o[1] && tri[4] > o[1] && tri[7] > o[1]) || (tri[1] < o[1] && tri[4] < o[1] && tri[7] < o[1])) continue;
+		const float ax = tri[3] - tri[0], ay = tri[4] - tri[1], az = tri[5] - tri[2];
+		const float bx = tri[6] - tri[0], by = tri[7] - tri[1], bz = tri[8] - tri[2];
+		const float px = d[1] * bz - d[2] * by, py = d[2] * bx - d[0] * bz, pz = d[0] * by - d[1] * bx;
+		const float det = ax * px + ay * py + az * pz;
+		if (det > -1e-4f && det < 1e-4f) continue;
+		const float inv = 1 / det, tx = o[0] - tri[0], ty = o[1] - tri[1], tz = o[2] - tri[2];
+		const float u = (tx * px + ty * py + tz * pz) * inv;
+		if (u < 0 || u > 1) continue;
+		const float qx = ty * az - tz * ay, qy = tz * ax - tx * az, qz = tx * ay - ty * ax;
+		const float v = (d[0] * qx + d[1] * qy + d[2] * qz) * inv;
+		if (v < 0 || u + v > 1) continue;
+		const float t = (bx * qx + by * qy + bz * qz) * inv;
+		if (t > 0 && t < max) max = t;
+	}
+	return max;
+}
+// 0 se a caixa esta toda fora de algum plano da camera (matriz em colunas).
+static int visible(const float *m, const float *lo, const float *hi)
+{
+	int out[6] = { 0 };
+	for (int k = 0; k < 8; k++) {
+		const float x = k & 1 ? hi[0] : lo[0], y = k & 2 ? hi[1] : lo[1], z = k & 4 ? hi[2] : lo[2];
+		float v[4];
+		for (int r = 0; r < 4; r++) v[r] = m[r] * x + m[4 + r] * y + m[8 + r] * z + m[12 + r];
+		out[0] += v[0] < -v[3]; out[1] += v[0] > v[3]; out[2] += v[1] < -v[3];
+		out[3] += v[1] > v[3]; out[4] += v[2] < 0; out[5] += v[2] > v[3];
+	}
+	for (int i = 0; i < 6; i++)
+		if (out[i] == 8) return 0;
+	return 1;
+}
+
+static const char *explore(const char *dir, const char *file, int gfx, int opt)
 {
 	char path[128];
 	struct { char magic[4]; uint32_t ntex, nchunks; float cam[6]; } head;
@@ -90,10 +171,11 @@ static const char *explore(const char *dir, const char *file, int ultra)
 	XsdkTexture *tex = 0;
 	Chunk *chunks = 0;
 	uint32_t ntex = 0, nchunks = 0;
+	float *tri = 0;
 	snprintf(path, sizeof path, "%s%s", dir, file);
 	FILE *f = fopen(path, "rb");
 	if (!f) return result;
-	if (fread(&head, sizeof head, 1, f) != 1 || memcmp(head.magic, "SCN1", 4) || head.ntex > 2048 || head.nchunks > 4096) goto done;
+	if (fread(&head, sizeof head, 1, f) != 1 || memcmp(head.magic, "SCN1", 4) || head.ntex > 2048 || head.nchunks > 16384) goto done;
 	tex = calloc(head.ntex, sizeof *tex);
 	chunks = calloc(head.nchunks, sizeof *chunks);
 	if (!tex || !chunks) goto done;
@@ -102,9 +184,16 @@ static const char *explore(const char *dir, const char *file, int ultra)
 		if (fread(size, 4, 2, f) != 2 || size[0] > 1024 || size[1] > 1024) goto done;
 		uint32_t *texels = malloc((size_t)size[0] * size[1] * 4);
 		uint32_t levels = 1;
+		const uint32_t fsize[2] = { size[0], size[1] };
+		if (!texels || fread(texels, 4, (size_t)fsize[0] * fsize[1], f) != (size_t)fsize[0] * fsize[1]) { free(texels); goto done; }
+		// ALTO ou otimizacao maxima: texturas grandes pela metade (menos memoria e banda)
+		if ((gfx == 0 || opt == 3) && (size[0] > 256 || size[1] > 256)) {
+			size[0] = fsize[0] / 2; size[1] = fsize[1] / 2;
+			for (uint32_t y = 0; y < size[1]; y++)
+				for (uint32_t x = 0; x < size[0]; x++) texels[y * size[0] + x] = texels[y * 2 * fsize[0] + x * 2];
+		}
 		while ((size[0] | size[1]) >> levels) levels++;
-		if (!texels || fread(texels, 4, (size_t)size[0] * size[1], f) != (size_t)size[0] * size[1]
-			|| !NT_SUCCESS(xsdk_texture_create(&tex[ntex], XSDK_FORMAT_A8R8G8B8, size[0], size[1], levels, true))) {
+		if (!NT_SUCCESS(xsdk_texture_create(&tex[ntex], XSDK_FORMAT_A8R8G8B8, size[0], size[1], levels, true))) {
 			free(texels);
 			goto done;
 		}
@@ -120,10 +209,35 @@ static const char *explore(const char *dir, const char *file, int ultra)
 		c->frames = h[1];
 		c->verts = h[2];
 		if (!(c->pos = read_gpu(f, (size_t)c->frames * c->verts * 12))) goto done;
+		for (int k = 0; k < 3; k++) c->lo[k] = 1e30f, c->hi[k] = -1e30f;
+		const volatile float *pf = (const volatile float *)c->pos;
+		for (int v = 0; v < c->frames * c->verts; v++)
+			for (int k = 0; k < 3; k++) {
+				const float value = pf[v * 3 + k];
+				if (value < c->lo[k]) c->lo[k] = value;
+				if (value > c->hi[k]) c->hi[k] = value;
+			}
 		if (!(c->attr = read_gpu(f, (size_t)c->verts * 12))) { xsdk_gpu_free(c->pos); goto done; }
 	}
 	float x = head.cam[0], y = head.cam[1], z = head.cam[2], yaw = head.cam[3], pitch = head.cam[4];
-	const float ext = head.cam[5], near = ext / 300, far = ext * 4;
+	const float ext = head.cam[5], near = ext / 300 > 8 ? 8 : ext / 300, far = ext * 4;
+	const float limit = opt == 3 ? 2500 : opt == 2 ? 4500 : 1e30f; // distancia de desenho
+	// colisao e ponto de partida (wN.col), se a cena tiver
+	float start[4] = { 0 };
+	uint32_t ntri = 0;
+	snprintf(path, sizeof path, "%s%s", dir, file);
+	strcpy(path + strlen(path) - 3, "col");
+	FILE *cf = fopen(path, "rb");
+	if (cf) {
+		if (fread(&ntri, 4, 1, cf) != 1 || ntri > 600000 || fread(start, 4, 4, cf) != 4
+			|| !(tri = malloc((size_t)ntri * 36)) || fread(tri, 36, ntri, cf) != ntri) { free(tri); tri = 0; ntri = 0; }
+		fclose(cf);
+	}
+	if (tri && !grid_build(tri, ntri)) { free(tri); tri = 0; }
+	int walk = tri != 0;
+	const float eye = start[3];
+	if (walk) x = start[0], y = start[1], z = start[2], pitch = 0;
+	unsigned buttons = 0;
 	uint32_t address;
 	// limpa profundidade antes do primeiro quadro
 	if (!NT_SUCCESS(xsdk_present_begin(&address, 5000))) goto done;
@@ -140,9 +254,26 @@ static const char *explore(const char *dir, const char *file, int ultra)
 		const float speed = ext / 180 * (in.gamepad.buttons & INPUT_GAMEPAD_A ? 4 : 1);
 		const float side = speed * axis(in.gamepad.thumb_lx), ahead = speed * axis(in.gamepad.thumb_ly);
 		const float sy = sinf(yaw), cy = cosf(yaw), sp = sinf(pitch), cp = cosf(pitch);
-		x += side * cy - ahead * sy * cp;
-		z += -side * sy - ahead * cy * cp;
-		y += ahead * sp + speed * (in.gamepad.right_trigger - in.gamepad.left_trigger) / 255.0f;
+		if (in.gamepad.buttons & ~buttons & INPUT_GAMEPAD_Y && tri) walk ^= 1;
+		buttons = in.gamepad.buttons;
+		if (walk) {
+			float move[3] = { side * cy - ahead * sy, 0, -side * sy - ahead * cy };
+			for (int k = 0; k < 3; k += 2) { // um eixo por vez: desliza na parede
+				if (move[k] == 0) continue;
+				float d[3] = { 0 };
+				d[k] = move[k] > 0 ? 1 : -1;
+				const float radius = eye * 0.25f, step = fabsf(move[k]);
+				const float o[3] = { x, y - eye * 0.45f, z };
+				if (ray(tri, o, d, step + radius) >= step + radius) k ? (z += move[k]) : (x += move[k]);
+			}
+			const float o[3] = { x, y, z }, down[3] = { 0, -1, 0 };
+			const float floor = ray(tri, o, down, eye * 6);
+			if (floor < eye * 6) y += floor < eye ? eye - floor : -(floor - eye > 12 ? 12 : floor - eye);
+		} else {
+			x += side * cy - ahead * sy * cp;
+			z += -side * sy - ahead * cy * cp;
+			y += ahead * sp + speed * (in.gamepad.right_trigger - in.gamepad.left_trigger) / 255.0f;
+		}
 		const float fy = 1.0f / tanf(0.5f), fz = far / (near - far);
 		float m[16] = { fy * H / W, 0, 0, 0, 0, fy, 0, 0, 0, 0, fz, -1, 0, 0, near * fz, 0 };
 		const float rx[16] = { 1, 0, 0, 0, 0, cp, -sp, 0, 0, sp, cp, 0, 0, 0, 0, 1 };
@@ -160,9 +291,18 @@ static const char *explore(const char *dir, const char *file, int ultra)
 		xsdk_gpu_set_vertex_constants(WORLD_VERT_PUSH, m, WORLD_VERT_PUSH_REGISTERS);
 		for (uint32_t i = 0; i < nchunks; i++) {
 			const Chunk *c = &chunks[i];
+			if (opt) {
+				const float eye_at[3] = { x, y, z };
+				float far2 = 0;
+				for (int k = 0; k < 3; k++) {
+					const float d = eye_at[k] < c->lo[k] ? c->lo[k] - eye_at[k] : eye_at[k] > c->hi[k] ? eye_at[k] - c->hi[k] : 0;
+					far2 += d * d;
+				}
+				if (far2 > limit * limit || !visible(m, c->lo, c->hi)) continue;
+			}
 			// 60 quadros por segundo de tela
-			const int k = c->frames > 1 ? (int)(frame * c->fps / 60) % c->frames : 0;
-			xsdk_gpu_set_texture(WORLD_FRAG_SAMPLER_0_0, &tex[c->tex], &world_sampler[ultra]);
+			const int k = c->frames > 1 ? (int)((opt == 3 ? frame & ~3u : frame) * c->fps / 60) % c->frames : 0;
+			xsdk_gpu_set_texture(WORLD_FRAG_SAMPLER_0_0, &tex[c->tex], &world_sampler[opt == 3 ? 0 : gfx]);
 			xsdk_gpu_set_vertices(0, xsdk_gpu_address(c->pos) + (uint32_t)k * c->verts * 12, c->verts * 12);
 			xsdk_gpu_set_vertices(1, xsdk_gpu_address(c->attr), c->verts * 12);
 			xsdk_gpu_draw(XSDK_PRIMITIVE_TRIANGLE_LIST, c->verts);
@@ -178,6 +318,10 @@ done:
 	for (uint32_t i = 0; i < ntex; i++) xsdk_texture_free(&tex[i]);
 	free(chunks);
 	free(tex);
+	free(tri);
+	free(grid.first);
+	free(grid.list);
+	memset(&grid, 0, sizeof grid);
 	fclose(f);
 	return result;
 }

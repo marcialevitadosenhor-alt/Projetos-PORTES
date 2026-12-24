@@ -168,7 +168,9 @@ class Glb:
 
 class Scene:
     def __init__(self, texmax):
+        self.collider = False
         self.texmax, self.tex, self.texids, self.static, self.anim = texmax, [], {}, {}, []
+        self.solid, self.start = [], None
         self.texture(None, Image.new("RGBA", (8, 8), "white"))
 
     def texture(self, key, img):
@@ -189,6 +191,15 @@ class Scene:
     def write(self, path, cam):
         meshes = [(t, 1.0, np.concatenate([g[0] for g in l]), np.concatenate([g[1] for g in l]),
                    np.concatenate([g[2] for g in l])[None]) for t, l in self.static.items()] + self.anim
+        # malha parada dividida em celulas de 1500 unidades: a camera descarta o que nao ve
+        split = []
+        for t, fps, uv, c, p in meshes[:len(self.static)]:
+            cell = np.floor(p[0].reshape(-1, 3, 3).mean(1)[:, [0, 2]] / 1500).astype(int)
+            keys, which = np.unique(cell, axis=0, return_inverse=True)
+            for k in range(len(keys)):
+                m = np.repeat(which.ravel() == k, 3)
+                split.append((t, fps, uv[m], c[m], p[:, m]))
+        meshes = split + meshes[len(self.static):]
         chunks = [(t, fps, uv[i:i + 65535], c[i:i + 65535], p[:, i:i + 65535])
                   for t, fps, uv, c, p in meshes for i in range(0, len(uv), 65535)]
         with open(path, "wb") as f:
@@ -239,7 +250,10 @@ def place_model(scene, glb, c, inst, maxf):
         # coordenadas GDevelop: y para baixo na tela, z para cima
         g = np.stack([(t[..., 0] - lo[0]), (hi[1] - t[..., 1]), (t[..., 2] - lo[2])], -1) * scale + corner
         g = (g - center) @ turn.T + center
-        scene.add(key, img, uv, rgba, g[..., [0, 2, 1]], fps)
+        if scene.collider:
+            scene.solid.append(g[0][:, [0, 2, 1]])
+        else:
+            scene.add(key, img, uv, rgba, g[..., [0, 2, 1]], fps)
 
 FACES = {  # cantos (x, y, z) do cubo unitario GDevelop, na ordem sup-esq, sup-dir, inf-dir, inf-esq
     "front": [(0, 0, 1), (1, 0, 1), (1, 1, 1), (0, 1, 1)], "back": [(1, 0, 0), (0, 0, 0), (0, 1, 0), (1, 1, 0)],
@@ -258,6 +272,9 @@ def place_cube(scene, res, c, inst):
         name = c.get(f"{face}FaceResourceName", "")
         file = res.get(name, name)
         img = Image.open(src / file) if file and (src / file).is_file() else None
+        if img is None and scene.collider:
+            g = (np.array(quad, float) * dim + corner - center) @ turn.T + center
+            scene.solid.append(g[[0, 1, 2, 0, 2, 3]][:, [0, 2, 1]])
         if img is None: continue  # face sem textura: caixas de colisao (NativeBox_*, Player), invisiveis no jogo
         g = (np.array(quad, float) * dim + corner - center) @ turn.T + center
         order = [0, 1, 2, 0, 2, 3]
@@ -295,6 +312,10 @@ def main():
         file = f"w{len(worlds)}.scn"
         tris = scene.write(out / file, camera(scene))
         print(f"{file} {title}: {tris} triangulos, {len(scene.tex)} texturas, {(out / file).stat().st_size >> 20} MB")
+        if scene.solid and scene.start:
+            tri = np.concatenate(scene.solid).reshape(-1, 9)
+            (out / file.replace(".scn", ".col")).write_bytes(struct.pack(">I4f", len(tri), *scene.start) + tri.astype(">f4").tobytes())
+            print(f"  colisao: {len(tri)} triangulos")
         worlds.append(f"{title}|{file}\n")
 
     for l in data["layouts"]:
@@ -306,6 +327,12 @@ def main():
         scene = Scene(256 if len(three) > 50 else 512)
         for o, inst in three:
             c = o["content"]
+            name = o["name"]
+            scene.collider = name.endswith("_Collision") or name.startswith("NativeBox") or "Wall" in name and "Ride" in name
+            if name == "Player":
+                h = float(inst.get("depth") or c.get("depth", 100))
+                scene.start = (inst.get("x", 0), inst.get("z", 0) + h, inst.get("y", 0), h)
+                continue
             try:
                 if o["type"] == "Scene3D::Cube3DObject": place_cube(scene, res, c, inst)
                 elif glb(c["modelResourceName"]): place_model(scene, glb(c["modelResourceName"]), c, inst, 12 if len(three) <= 50 else 1)

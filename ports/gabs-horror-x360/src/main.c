@@ -40,7 +40,23 @@ static void *feed(void *unused)
 }
 
 static XsdkTexture frame;
-static int ultra = 1;
+static Config cfg = { 1, 1, 0 };
+#define CONFIG "game:\\config.txt"
+static void load_config(void)
+{
+	FILE *f = fopen(CONFIG, "rb");
+	Config c;
+	if (f && fscanf(f, "%d %d %d", &c.gfx, &c.opt, &c.offset) == 3 && c.gfx >= 0 && c.gfx < 3 && c.opt >= 0 && c.opt < 4
+		&& c.offset >= -100 && c.offset <= 100) cfg = c;
+	if (f) fclose(f);
+}
+static void save_config(void)
+{
+	FILE *f = fopen(CONFIG, "wb");
+	if (!f) { xsdk_log_write("sem permissao para gravar config"); return; }
+	fprintf(f, "%d %d %d\n", cfg.gfx, cfg.opt, cfg.offset);
+	fclose(f);
+}
 static int show(void)
 {
 	uint32_t address;
@@ -96,13 +112,15 @@ static const char *play(const Song *s)
 	const char *result = "Musica interrompida";
 	Play p;
 	play_init(&p);
-	draw_menu(canvas, &assets, 0, (int)(s - assets.songs), ultra, "", "Carregando...");
+	draw_menu(canvas, &assets, 0, (int)(s - assets.songs), &cfg, 0, "", "Carregando...");
 	show();
 	if (!load_scene(&scene, DIR, s->scene)) xsdk_log_write("sem cena para %s", s->name);
 	pthread_t thread;
 	int finished = 0;
 	stop = paused = ended = 0;
 	// contagem regressiva antes da musica
+	fx_reset();
+	fx_opt = cfg.opt;
 	static const char *const count_text[4] = { "3", "2", "1", "VAI!" };
 	for (int k = 0; k < 4; k++) {
 		draw_play(canvas, &assets, n, count, &p, 0, 0, count_text[k], &scene);
@@ -119,7 +137,7 @@ static const char *play(const Song *s)
 	for (;;) {
 		xsdk_audio_stats(&stats);
 		// quadros tocados de 256 amostras a 48 kHz = 16/3 ms cada
-		const int now = (int)((uint64_t)stats.played * 16 / 3);
+		const int now = (int)((uint64_t)stats.played * 16 / 3) - cfg.offset;
 		const unsigned b = pad(), hit = b & ~old;
 		old = b;
 		if (hit & INPUT_GAMEPAD_BACK) break;
@@ -142,7 +160,7 @@ static const char *play(const Song *s)
 			if (b & mask[l]) held |= 1u << l;
 			if (!paused && hit & mask[l]) {
 				const char *r = press(&p, n, count, l, now);
-				if (r) { rating = r; rating_until = now + 400; sing(&scene, 2, l, now, 0); }
+				if (r) { rating = r; rating_until = now + 400; if (*r != 'E' || r[1] != 'V') fx_hit(l, now, *r == 'P'); sing(&scene, 2, l, now, 0); }
 			}
 		}
 		if (!paused) {
@@ -233,6 +251,8 @@ int main(void)
 	if (!NT_SUCCESS(status)) return fail("Falha na textura da tela", status);
 	if (!world_init()) xsdk_log_write("FAIL: shaders 3D");
 	int sel[2] = { 0 }, mode = 0, held_frames = 0;
+	unsigned ticks = 0;
+	load_config();
 	load_records();
 	unsigned old = 0;
 	const char *message = 0;
@@ -246,7 +266,12 @@ int main(void)
 		const int count = mode ? assets.nworlds : assets.count;
 		if (hit & INPUT_GAMEPAD_BACK) break;
 		if (hit & INPUT_GAMEPAD_Y && assets.nworlds) { mode ^= 1; message = 0; continue; }
-		if (hit & INPUT_GAMEPAD_X) ultra ^= 1;
+		const Config before = cfg;
+		if (hit & INPUT_GAMEPAD_X) cfg.gfx = (cfg.gfx + 1) % 3;
+		if (hit & INPUT_GAMEPAD_DPAD_LEFT) cfg.opt = (cfg.opt + 3) % 4;
+		if (hit & INPUT_GAMEPAD_DPAD_RIGHT) cfg.opt = (cfg.opt + 1) % 4;
+		if (hit & INPUT_GAMEPAD_RIGHT_THUMB) cfg.offset = cfg.offset >= 100 ? -100 : cfg.offset + 10;
+		if (memcmp(&before, &cfg, sizeof cfg)) save_config();
 		if (hit & INPUT_GAMEPAD_START) training ^= 1;
 		if (hit & INPUT_GAMEPAD_LEFT_SHOULDER) sel[mode] = sel[mode] >= 12 ? sel[mode] - 12 : 0;
 		if (hit & INPUT_GAMEPAD_RIGHT_SHOULDER) sel[mode] = sel[mode] + 12 < count ? sel[mode] + 12 : count - 1;
@@ -254,9 +279,9 @@ int main(void)
 		if (hit & INPUT_GAMEPAD_DPAD_DOWN) sel[mode] = (sel[mode] + 1) % count;
 		if (hit & INPUT_GAMEPAD_A) {
 			if (mode) {
-				draw_menu(canvas, &assets, mode, sel[mode], ultra, "", "Carregando...");
+				draw_menu(canvas, &assets, mode, sel[mode], &cfg, 0, "", "Carregando...");
 				show();
-				message = explore(DIR, assets.worlds[sel[mode]].file, ultra);
+				message = explore(DIR, assets.worlds[sel[mode]].file, cfg.gfx, cfg.opt);
 			} else {
 				do message = play(&assets.songs[sel[mode]]); while (message == RESTART);
 			}
@@ -264,7 +289,7 @@ int main(void)
 		}
 		char info[40] = "LB/RB: pagina";
 		if (!mode) snprintf(info, sizeof info, "RECORDE:%d %s", records[sel[0]], training ? "[TREINO]" : "START:treino");
-		draw_menu(canvas, &assets, mode, sel[mode], ultra, info, message ? message
+		draw_menu(canvas, &assets, mode, sel[mode], &cfg, (int)(++ticks * 33), info, message ? message
 			: mode ? "A:abrir Y:musicas BACK:sair" : "A:jogar Y:3D BACK:sair");
 		if (!show()) break;
 	}

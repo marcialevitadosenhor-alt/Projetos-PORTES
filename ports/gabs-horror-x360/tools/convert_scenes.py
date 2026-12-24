@@ -48,8 +48,9 @@ def character(name, base, role):
     return anims
 
 def scene(n, p1, p2, stage, gf):
+    key = f"mods/vsgabs/stages/{stage}.json".lower()
     try:
-        st = load(src / f"{stage}.json")
+        st = load(src / res.get(key, f"{stage}.json"))
     except (OSError, ValueError):
         print("  cenario sem definicao:", stage); st = {}
     chars = []
@@ -70,6 +71,12 @@ def scene(n, p1, p2, stage, gf):
     def pos(x, y): return (x - cx) * zoom + 640, (y - cy) * zoom + 370
     raw = (out / "stage.raw").read_bytes()  # fundo escurecido, para o que o cenario nao cobre
     bg = Image.frombytes("RGBA", struct.unpack(">II", raw[:8]), raw[8:], "raw", "ARGB")
+    art = Image.new("RGBA", bg.size)  # so o que o cenario desenha
+    whole = find(f"backgrounds/{stage}.png") or find(f"stages/{stage}.png")
+    if whole:  # fundo de imagem unica do proprio cenario: cobre a tela
+        k = max(1280 / whole.width, 720 / whole.height)
+        whole = whole.resize((round(whole.width * k), round(whole.height * k)), Image.LANCZOS)
+        art.alpha_composite(whole.crop(((whole.width - 1280) // 2, (whole.height - 720) // 2, (whole.width + 1280) // 2, (whole.height + 720) // 2)))
     for sp in sorted(st.get("sprites", []), key=lambda v: v.get("zOrder", 0)):
         im = find(sp.get("image", "?") + ".png")
         if not im: continue
@@ -78,7 +85,15 @@ def scene(n, p1, p2, stage, gf):
         if sp.get("flipX"): im = im.transpose(Image.FLIP_LEFT_RIGHT)
         x, y = pos(sp.get("x", 0), sp.get("y", 0))
         layer = Image.new("RGBA", bg.size); layer.paste(im.resize((w, h)), (round(x), round(y)))
-        bg.alpha_composite(layer)
+        art.alpha_composite(layer)
+    box = art.getchannel("A").point(lambda v: 255 if v > 128 else 0).getbbox()
+    if box and (box[2] - box[0] < 1280 or box[3] - box[1] < 720):  # enquadra: a arte cobre a tela inteira
+        part = art.crop(box)
+        k = max(1280 / part.width, 720 / part.height)
+        part = part.resize((round(part.width * k), round(part.height * k)), Image.LANCZOS)
+        x, y = (part.width - 1280) // 2, (part.height - 720) // 2
+        art = part.crop((x, y, x + 1280, y + 720))
+    bg.alpha_composite(art)
     (out / f"s{n}.bg").write_bytes(struct.pack(">II", 1280, 720) + argb(bg))
     with open(out / f"s{n}.spr", "wb") as f:
         for c in chars:

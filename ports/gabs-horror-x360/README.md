@@ -2,6 +2,12 @@
 
 Original: GDevelop (JavaScript, PixiJS/Three.js) em Electron. Nao ha codigo nativo para recompilar: o runtime precisa ser reescrito.
 
+## Mega Update 2.0
+- Notas coloridas com brilho, explosao no acerto, notas longas com borda, especiais animadas, aviso de erro.
+- Menu: X graficos (ALTO/ULTRA/EXTREMO), esquerda/direita otimizacao (4 niveis), R3 atraso do audio. Salvo em config.txt.
+- Fundo do menu animado (assets/menu.mp4). Cada cenario de musica carregado do seu proprio arquivo e enquadrado.
+- 3D: malhas de colisao deixam de ser desenhadas e passam a ser colisao (andar; Y alterna camera livre); descarte por camera/distancia.
+
 ## Estado
 - `main.c`: lista de 32 musicas, audio, notas, pontos, vida, pausa. **Ainda nao testado em console.**
 - No PC: audio decodificado identico ao ffmpeg, quadro de jogo conferido, robo completa os 32 charts.

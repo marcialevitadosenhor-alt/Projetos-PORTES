@@ -11,7 +11,7 @@ typedef struct { int x, y; Image im; } Frame;
 typedef struct { int n, fps; Frame *f; } Anim;
 typedef struct { Image bg; Anim anim[3][5]; int lane[3], start[3], until[3]; } Scene; // gf, oponente, jogador
 typedef struct { char name[48], file[16]; } World;
-typedef struct { Image bg, stage, note[4], rec[4], font; Song songs[64]; int count; World worlds[64]; int nworlds; } Assets;
+typedef struct { Image bg, stage, note[4], rec[4], glow[4], special[4][4], font; uint16_t *video; int video_frames; Song songs[64]; int count; World worlds[64]; int nworlds; } Assets;
 
 static uint32_t be32(const uint8_t *b) { return (uint32_t)b[0] << 24 | b[1] << 16 | b[2] << 8 | b[3]; }
 static char load_missing[64]; // ultimo arquivo que nao abriu ou veio cortado
@@ -46,6 +46,12 @@ static int load_assets(Assets *a, const char *dir)
 		ok = load_image(&a->note[i], dir, name);
 		snprintf(name, sizeof name, "rec%d.raw", i);
 		ok = ok && load_image(&a->rec[i], dir, name);
+		snprintf(name, sizeof name, "glow%d.raw", i);
+		ok = ok && load_image(&a->glow[i], dir, name);
+		for (int k = 0; ok && k < 4; k++) {
+			snprintf(name, sizeof name, "k%d_%d.raw", k + 1, i);
+			ok = load_image(&a->special[k][i], dir, name);
+		}
 	}
 	if (!ok) return 0;
 	snprintf(load_missing, sizeof load_missing, "songs.txt");
@@ -60,6 +66,21 @@ static int load_assets(Assets *a, const char *dir)
 	while (f && a->nworlds < 64 && fgets(line, sizeof line, f))
 		if (sscanf(line, "%47[^|]|%15[^\r\n]", a->worlds[a->nworlds].name, a->worlds[a->nworlds].file) == 2) a->nworlds++;
 	if (f) fclose(f);
+	// fundo animado do menu inteiro na RAM (opcional)
+	snprintf(line, sizeof line, "%smenu.vid", dir);
+	f = fopen(line, "rb");
+	if (f) {
+		fseek(f, 0, SEEK_END);
+		const long size = ftell(f), one = 640 * 360 * 2;
+		fseek(f, 0, SEEK_SET);
+		if (size >= one && size <= 160l * 1024 * 1024 && (a->video = malloc(size))) {
+			a->video_frames = fread(a->video, one, size / one, f);
+#if __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__
+			for (long i = 0; i < size / 2; i++) a->video[i] = __builtin_bswap16(a->video[i]);
+#endif
+		}
+		fclose(f);
+	}
 	return ok && a->count;
 }
 static void free_scene(Scene *s)
@@ -224,13 +245,30 @@ static void draw_results(uint32_t *c, const Assets *a, const char *name, const P
 	big_text(c, a, 635, 0xFFA0A0A0, 1, "A: voltar   Y: jogar de novo");
 }
 // worlds != 0 mostra a lista de cenarios e modelos 3D no lugar das musicas.
-static void draw_menu(uint32_t *c, const Assets *a, int worlds, int sel, int ultra, const char *info, const char *message)
+typedef struct { int gfx, opt, offset; } Config; // grafico 0..2, otimizacao 0..3, atraso ms
+static const char *const gfx_name[3] = { "ALTO", "ULTRA", "EXTREMO" };
+static const char *const opt_name[4] = { "DESLIGADA", "EQUILIBRADA", "OTIMIZADA", "MAXIMA" };
+static void draw_video(uint32_t *c, const Assets *a, int ms)
 {
-	memcpy(c, a->bg.px, W * H * 4);
-	rect(c, 36, 56, 568, 628, 0xFF9A0C0C);
-	rect(c, 40, 60, 560, 620, 0xFF140406);
-	text(c, a, 70, 80, 0xFFFF2A2A, worlds ? "CENARIOS E MODELOS 3D" : "GABS HORROR 3D  v13");
-	text(c, a, 70, 108, 0xFFFFD040, info);
+	if (!a->video_frames) { memcpy(c, a->bg.px, W * H * 4); return; }
+	const uint16_t *s = a->video + (size_t)(ms / 66 % a->video_frames) * 640 * 360;
+	for (int y = 0; y < 360; y++) {
+		uint32_t *d = c + y * 2 * W;
+		for (int x = 0; x < 640; x++) {
+			// deslocado 240 pixels para a esquerda: olhos e mao ficam fora do menu
+			const uint32_t v = x < 520 ? s[y * 640 + x + 120] : 0, r = v >> 11, g = v >> 5 & 63, b = v & 31;
+			d[x * 2] = d[x * 2 + 1] = 0xFF000000 | (r << 3 | r >> 2) << 16 | (g << 2 | g >> 4) << 8 | (b << 3 | b >> 2);
+		}
+		memcpy(d + W, d, W * 4);
+	}
+}
+static void draw_menu(uint32_t *c, const Assets *a, int worlds, int sel, const Config *cfg, int ms, const char *info, const char *message)
+{
+	draw_video(c, a, ms);
+	rect(c, 672, 56, 568, 656, 0xFF9A0C0C);
+	rect(c, 676, 60, 560, 648, 0xFF140406);
+	text(c, a, 706, 80, 0xFFFF2A2A, worlds ? "CENARIOS E MODELOS 3D" : "GABS HORROR 3D  UPDATE 2.0");
+	text(c, a, 706, 108, 0xFFFFD040, info);
 	const int count = worlds ? a->nworlds : a->count;
 	for (int i = sel / 12 * 12; i < count && i < sel / 12 * 12 + 12; i++)
 	{
@@ -238,42 +276,118 @@ static void draw_menu(uint32_t *c, const Assets *a, int worlds, int sel, int ult
 		snprintf(name, sizeof name, "%s", worlds ? a->worlds[i].name : a->songs[i].name);
 		const int y = 140 + i % 12 * 38;
 		if (i == sel) { // barra vermelha no item escolhido
-			rect(c, 48, y - 3, 544, 36, 0xFFC0101A);
-			rect(c, 48, y - 3, 10, 36, 0xFFFF5050);
+			rect(c, 684, y - 3, 544, 36, 0xFFC0101A);
+			rect(c, 684, y - 3, 10, 36, 0xFFFF5050);
 		}
-		text(c, a, 70, y, i == sel ? 0xFFFFFFFF : 0xFFC8A8A8, name);
+		text(c, a, 706, y, i == sel ? 0xFFFFFFFF : 0xFFC8A8A8, name);
 	}
 	char help[30];
 	snprintf(help, sizeof help, "%s", message);
-	text(c, a, 60, 606, 0xFFA0A0A0, help);
-	text(c, a, 60, 644, 0xFFFF6060, ultra ? "X: GRAFICOS 3D: ULTRA" : "X: GRAFICOS 3D: ALTO");
+	char line[48];
+	text(c, a, 696, 596, 0xFFA0A0A0, help);
+	snprintf(line, sizeof line, "X GRAFICOS: %s", gfx_name[cfg->gfx]);
+	text(c, a, 696, 626, 0xFFFF6060, line);
+	snprintf(line, sizeof line, "<> OTIMIZACAO: %s", opt_name[cfg->opt]);
+	text(c, a, 696, 652, 0xFFFF6060, line);
+	snprintf(line, sizeof line, "R3 ATRASO DO AUDIO: %d ms", cfg->offset);
+	text(c, a, 40, 670, 0xFFC0C0C0, line);
 }
 static const int lane_x[4] = { 0, 125, 250, 375 };
+// Efeitos: quantidade depende da otimizacao (fx_opt 0..3).
+static int fx_opt;
+static struct { int t, lane, big; } fx_hits[16];
+static int fx_next, fx_miss_at, fx_misses;
+static void fx_reset(void) { memset(fx_hits, 0, sizeof fx_hits); fx_next = 0; fx_miss_at = -1000; fx_misses = 0; }
+static void fx_hit(int lane, int now, int big)
+{
+	fx_hits[fx_next].t = now; fx_hits[fx_next].lane = lane; fx_hits[fx_next].big = big + 1;
+	fx_next = (fx_next + 1) % 16;
+}
+static void blend(uint32_t *c, int x, int y, int w, int h, uint32_t color, unsigned a)
+{
+	const uint32_t rb = (color & 0xFF00FF) * a, g = (color & 0x00FF00) * a;
+	for (int j = y < 0 ? 0 : y; j < y + h && j < H; j++)
+		for (int i = x < 0 ? 0 : x; i < x + w && i < W; i++) {
+			uint32_t *d = &c[j * W + i];
+			*d = 0xFF000000 | (((*d & 0xFF00FF) * (256 - a) + rb) >> 8 & 0xFF00FF) | (((*d & 0x00FF00) * (256 - a) + g) >> 8 & 0x00FF00);
+		}
+}
+static void draw_background(uint32_t *c, const uint32_t *bg, int now)
+{
+	// balanco lento da camera (desligado na otimizacao maxima)
+	int k = now / 12 % 1024;
+	const int shift = fx_opt < 3 ? (k < 512 ? k : 1023 - k) / 32 - 8 : 0;
+	for (int y = 0; y < H; y++) {
+		uint32_t *d = c + y * W;
+		const uint32_t *s = bg + y * W;
+		const int n = shift < 0 ? -shift : shift;
+		memcpy(d + (shift > 0 ? n : 0), s + (shift < 0 ? n : 0), (W - n) * 4);
+		for (int x = 0; x < n; x++) d[shift > 0 ? x : W - 1 - x] = s[shift > 0 ? 0 : W - 1];
+	}
+}
 static void draw_play(uint32_t *c, const Assets *a, const Note *n, int count, const Play *p, int now, unsigned held, const char *message, const Scene *scene)
 {
 	static const uint32_t color[4] = { 0xFFC24B99, 0xFF00C0FF, 0xFF12FA05, 0xFFF9393F };
-	memcpy(c, scene && scene->bg.px ? scene->bg.px : a->stage.px, W * H * 4);
+	draw_background(c, scene && scene->bg.px ? scene->bg.px : a->stage.px, now);
 	if (scene) draw_chars(c, scene, now);
+	if (p->misses > fx_misses) fx_miss_at = now;
+	fx_misses = p->misses;
+	// faixa escura atras das setas do jogador para leitura
+	blend(c, 720, 0, 505, H, 0xFF000000, 100);
 	for (int l = 0; l < 4; l++) {
+		if (held >> l & 1) {
+			blend(c, 785 + lane_x[l] - 55, 110, 110, 460, color[l], 36);
+			if (fx_opt < 2) center(c, &a->glow[l], 785 + lane_x[l], 110, 0xFFFFFFFF);
+		}
 		center(c, &a->rec[l], 120 + lane_x[l], 110, 0xFF808080);
-		center(c, &a->rec[l], 785 + lane_x[l], 110, held >> l & 1 ? 0xFFFFFFFF : 0xFF909090);
+		center(c, &a->rec[l], 785 + lane_x[l], 110, held >> l & 1 ? 0xFFFFFFFF : now - fx_miss_at < 180 ? 0xFFFF4040 : 0xFF909090);
 	}
 	for (int i = 0; i < count; i++) {
 		int dt = (int)n[i].t - now;
 		if (dt > 1100) break;
 		if (dt + n[i].len < -200) continue;
-		int x = (n[i].player ? 785 : 120) + lane_x[n[i].lane], y = 110 + dt * 6 / 10;
+		const int l = n[i].lane, player = n[i].player;
+		int x = (player ? 785 : 120) + lane_x[l], y = 110 + dt * 6 / 10;
 		if (n[i].len && !avoid(&n[i])) {
-			int top = y < 110 ? 110 : y, end = 110 + (dt + n[i].len) * 6 / 10;
-			rect(c, x - 12, top, 24, end - top, color[n[i].lane]);
+			const int top = y < 110 ? 110 : y, end = 110 + (dt + n[i].len) * 6 / 10;
+			if (end > top) { // cauda com borda, miolo claro e ponta
+				const unsigned alpha = player && n[i].done == 1 ? 80 : 210;
+				blend(c, x - 20, top, 40, end - top, color[l], alpha);
+				blend(c, x - 6, top, 12, end - top, 0xFFFFFFFF, alpha / 2);
+				blend(c, x - 14, end, 28, 10, color[l], alpha);
+			}
 		}
-		if (!n[i].done && (n[i].player || dt > 0))
-			center(c, &a->note[n[i].lane], x, y, n[i].kind == NOTE_HURT ? 0xFF502020 : color[n[i].lane]);
+		if (n[i].done || (!player && dt <= 0)) continue;
+		const int kind = n[i].kind;
+		if (kind) { // especiais pulsam; muddle tambem balanca
+			const int k = now / 4 % 128, pulse = k < 64 ? k : 127 - k;
+			if (kind == NOTE_MUDDLE) x += pulse / 6 - 5;
+			if (fx_opt < 3) center(c, &a->glow[kind == NOTE_MAJIN ? 1 : kind == NOTE_MUDDLE ? 2 : 3], x, y, 0xFF808080 + pulse * 0x010101);
+			center(c, &a->special[kind - 1 > 3 ? 3 : kind - 1][l], x, y, 0xFFFFFFFF);
+		} else {
+			if (fx_opt == 0 && player) center(c, &a->glow[l], x, y, 0xFF909090);
+			center(c, &a->note[l], x, y, 0xFFFFFFFF);
+		}
+	}
+	// explosoes de acerto: clarao e particulas
+	static const int sparks[4] = { 16, 12, 6, 0 };
+	static const int8_t dir[16][2] = { { 10, 0 }, { -10, 0 }, { 0, 10 }, { 0, -10 }, { 7, 7 }, { -7, 7 }, { 7, -7 }, { -7, -7 },
+		{ 9, 4 }, { -9, 4 }, { 9, -4 }, { -9, -4 }, { 4, 9 }, { -4, 9 }, { 4, -9 }, { -4, -9 } };
+	for (int e = 0; e < 16; e++) {
+		const int age = now - fx_hits[e].t, big = fx_hits[e].big, l = fx_hits[e].lane;
+		if (!big || age < 0 || age > 260) continue;
+		const int cx = 785 + lane_x[l], fade = 255 - age * 255 / 260;
+		if (age < 110 && fx_opt < 3) center(c, &a->glow[l], cx, 110, 0xFFFFFFFF);
+		for (int k = 0; k < sparks[fx_opt]; k++) {
+			const int r = 40 + age * (big > 1 ? 9 : 6) / 20, size = 4 + fade / 40;
+			blend(c, cx + dir[k][0] * r / 10, 110 + dir[k][1] * r / 10 + age * age / 1500, size, size, k & 1 ? 0xFFFFFFFF : color[l], fade);
+		}
 	}
 	char s[64];
 	snprintf(s, sizeof s, "PONTOS %d  COMBO %d  ERROS %d", p->score, p->combo, p->misses);
+	blend(c, 340, 632, 600, 70, 0xFF000000, 150);
 	text(c, a, 360, 670, 0xFFFFFFFF, s);
 	rect(c, 340, 640, 600, 18, 0xFFB02020);
 	rect(c, 340, 640, (int)(600 * p->health), 18, 0xFF30D030);
-	big_text(c, a, 300, 0xFFFFFF40, 3, message);
+	big_text(c, a, 300, now - fx_miss_at < 180 ? 0xFFFF4040 : 0xFFFFFF40, 3, message);
 }
