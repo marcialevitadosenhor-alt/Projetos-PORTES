@@ -1,12 +1,32 @@
 // Regras do jogo de ritmo, portaveis. Tempo em ms.
 #include <stdint.h>
 typedef struct { uint32_t t; uint16_t len; uint8_t lane, kind, player, done; } Note;
-typedef struct { int score, combo, best, hits, misses; float health; int termination; } Play; // health 0..1
+typedef struct {
+	int score, combo, best, hits, misses;
+	float health;
+	float loss_multiplier, gain_multiplier;
+	int termination;
+} Play; // health 0..1; multiplicadores vêm dos eventos da música
 enum { NOTE_NORMAL, NOTE_HURT, NOTE_SUICIDE, NOTE_MUDDLE, NOTE_MAJIN, HIT_WINDOW = 160 };
-// Armadilhas, como no original: Hurt, Suicide e Muddle nao devem ser tocadas.
+// Armadilhas: Hurt, Suicide e Muddle nao devem ser tocadas.
 static inline int avoid(const Note *n) { return n->kind == NOTE_HURT || n->kind == NOTE_SUICIDE || n->kind == NOTE_MUDDLE; }
-static inline void play_init(Play *p) { *p = (Play){ .health = 0.5f }; }
-static inline void hurt(Play *p, float v) { p->health = p->health > v ? p->health - v : 0; p->combo = 0; }
+static inline void play_init(Play *p) { *p = (Play){ .health = 0.5f, .loss_multiplier = 1.0f, .gain_multiplier = 1.0f }; }
+static inline void play_set_multipliers(Play *p, float loss, float gain)
+{
+	p->loss_multiplier = loss >= 0.0f ? loss : 0.0f;
+	p->gain_multiplier = gain >= 0.0f ? gain : 0.0f;
+}
+static inline void hurt(Play *p, float v)
+{
+	float damage = v * p->loss_multiplier;
+	p->health = p->health > damage ? p->health - damage : 0.0f;
+	p->combo = 0;
+}
+static inline void heal(Play *p, float v)
+{
+	float gain = v * p->gain_multiplier;
+	p->health = p->health + gain < 1.0f ? p->health + gain : 1.0f;
+}
 static inline const char *press(Play *p, Note *n, int count, int lane, int now)
 {
 	Note *best = 0;
@@ -19,26 +39,26 @@ static inline const char *press(Play *p, Note *n, int count, int lane, int now)
 	}
 	if (!best) return 0;
 	best->done = 1;
-	if (avoid(best)) { // danos do original (vida 0..100, multiplicador de perda 1)
+	if (avoid(best)) {
 		hurt(p, best->kind == NOTE_SUICIDE ? 0.0275f : best->kind == NOTE_MUDDLE ? 0.035f : p->termination ? 0.024f : 0.15f);
 		if (best->kind == NOTE_MUDDLE) p->score -= 10;
 		p->misses++;
 		return "EVITE!";
 	}
-	best->done = 2; // acertada
+	best->done = 2;
 	p->score += bd <= 45 ? 350 : bd <= 90 ? 200 : 100;
 	p->hits++;
 	if (++p->combo > p->best) p->best = p->combo;
-	p->health = p->health < 0.98f ? p->health + 0.02f : 1;
+	heal(p, 0.02f);
 	return bd <= 45 ? "PERFEITO" : bd <= 90 ? "BOM" : "OK";
 }
-// Notas longas acertadas rendem pontos enquanto o botao fica apertado.
+// Notas longas acertadas rendem pontos e vida enquanto o botao fica apertado.
 static inline void hold(Play *p, const Note *n, int count, unsigned held, int now, int dt)
 {
 	for (int i = 0; i < count && (int)n[i].t <= now; i++)
 		if (n[i].player && n[i].done == 2 && (held >> n[i].lane & 1) && now <= (int)n[i].t + n[i].len) {
 			p->score += dt / 4;
-			p->health = p->health + dt * 0.00005f < 1 ? p->health + dt * 0.00005f : 1;
+			heal(p, dt * 0.00005f);
 		}
 }
 static inline int accuracy(const Play *p) { return p->hits + p->misses ? p->hits * 100 / (p->hits + p->misses) : 100; }
