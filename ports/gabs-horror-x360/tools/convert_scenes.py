@@ -47,6 +47,9 @@ def atlas_character(name, j, base, role):
     """Personagem do Adobe Animate: cada quadro e montado com pecas do atlas e uma matriz por peca."""
     at = j["adobeAtlas"]
     tex = [find(f"{name}/{t}") for t in at["textures"]]
+    missing = [at["textures"][i] for i, image in enumerate(tex) if image is None]
+    if missing:
+        raise ValueError(f"atlas {name}: texturas nao encontradas: {', '.join(missing)}")
     parts = {}
     def piece(i):
         if i not in parts:
