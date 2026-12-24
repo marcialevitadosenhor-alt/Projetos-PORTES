@@ -6,6 +6,7 @@ typedef struct {
 	float health;
 	float loss_multiplier, gain_multiplier;
 	int termination;
+	int max_hold_ms, expire_cursor, opponent_cursor;
 } Play; // health 0..1; multiplicadores vêm dos eventos da música
 enum { NOTE_NORMAL, NOTE_HURT, NOTE_SUICIDE, NOTE_MUDDLE, NOTE_MAJIN, HIT_WINDOW = 160 };
 // Armadilhas: Hurt, Suicide e Muddle nao devem ser tocadas.
@@ -27,11 +28,21 @@ static inline void heal(Play *p, float v)
 	float gain = v * p->gain_multiplier;
 	p->health = p->health + gain < 1.0f ? p->health + gain : 1.0f;
 }
+static inline int note_lower_bound(const Note *n, int count, int time)
+{
+	int lo = 0, hi = count;
+	while (lo < hi) {
+		int mid = lo + (hi - lo) / 2;
+		if ((int)n[mid].t < time) lo = mid + 1;
+		else hi = mid;
+	}
+	return lo;
+}
 static inline const char *press(Play *p, Note *n, int count, int lane, int now)
 {
 	Note *best = 0;
 	int bd = HIT_WINDOW + 1;
-	for (int i = 0; i < count; i++) {
+	for (int i = note_lower_bound(n, count, now - HIT_WINDOW); i < count; i++) {
 		int d = (int)n[i].t - now;
 		if (d > HIT_WINDOW) break;
 		if (d < 0) d = -d;
@@ -55,7 +66,7 @@ static inline const char *press(Play *p, Note *n, int count, int lane, int now)
 // Notas longas acertadas rendem pontos e vida enquanto o botao fica apertado.
 static inline void hold(Play *p, const Note *n, int count, unsigned held, int now, int dt)
 {
-	for (int i = 0; i < count && (int)n[i].t <= now; i++)
+	for (int i = note_lower_bound(n, count, now - p->max_hold_ms); i < count && (int)n[i].t <= now; i++)
 		if (n[i].player && n[i].done == 2 && (held >> n[i].lane & 1) && now <= (int)n[i].t + n[i].len) {
 			p->score += dt / 4;
 			heal(p, dt * 0.00005f);
@@ -64,9 +75,11 @@ static inline void hold(Play *p, const Note *n, int count, unsigned held, int no
 static inline int accuracy(const Play *p) { return p->hits + p->misses ? p->hits * 100 / (p->hits + p->misses) : 100; }
 static inline void expire(Play *p, Note *n, int count, int now)
 {
-	for (int i = 0; i < count && (int)n[i].t < now - HIT_WINDOW; i++)
-		if (!n[i].done) {
-			n[i].done = 1;
-			if (n[i].player && !avoid(&n[i])) { p->misses++; hurt(p, 0.04f); }
+	while (p->expire_cursor < count && (int)n[p->expire_cursor].t < now - HIT_WINDOW) {
+		Note *note = &n[p->expire_cursor++];
+		if (!note->done) {
+			note->done = 1;
+			if (note->player && !avoid(note)) { p->misses++; hurt(p, 0.04f); }
 		}
+	}
 }
