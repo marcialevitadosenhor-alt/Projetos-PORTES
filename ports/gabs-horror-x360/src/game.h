@@ -248,19 +248,45 @@ static void draw_results(uint32_t *c, const Assets *a, const char *name, const P
 typedef struct { int gfx, opt, offset; } Config; // grafico 0..2, otimizacao 0..3, atraso ms
 static const char *const gfx_name[3] = { "ALTO", "ULTRA", "EXTREMO" };
 static const char *const opt_name[4] = { "DESLIGADA", "EQUILIBRADA", "OTIMIZADA", "MAXIMA" };
+// Fundo do menu animado: respiracao (zoom), falhas de TV e brilho pulsando nos olhos.
+static void glow_dot(uint32_t *c, int cx, int cy, int radius, int power)
+{
+	for (int y = cy - radius; y <= cy + radius; y++)
+		for (int x = cx - radius; x <= cx + radius; x++) {
+			const int d = (x - cx) * (x - cx) + (y - cy) * (y - cy);
+			if (x < 0 || x >= W || y < 0 || y >= H || d >= radius * radius) continue;
+			const uint32_t v = c[y * W + x];
+			const int r = (v >> 16 & 255) + power * (radius * radius - d) / (radius * radius);
+			c[y * W + x] = (v & 0xFF00FFFF) | (uint32_t)(r > 255 ? 255 : r) << 16;
+		}
+}
 static void draw_video(uint32_t *c, const Assets *a, int ms)
 {
 	if (!a->video_frames) { memcpy(c, a->bg.px, W * H * 4); return; }
 	const uint16_t *s = a->video + (size_t)(ms / 66 % a->video_frames) * 640 * 360;
+	const int wave = ms / 8 % 512, breathe = wave < 256 ? wave : 511 - wave; // 0..255 em ~4 s
+	const int zoom = 256 + breathe / 6;                                       // ate 1,17x
+	const int ox = 310, oy = 167; // centro entre os olhos no video
+	const int glitch = ms % 2600 < 140 ? (ms / 33 * 97) % 330 : -100;
+	static int sx[640];
+	for (int x = 0; x < 640; x++) sx[x] = ox + ((x + 120 - ox) * 256) / zoom;
 	for (int y = 0; y < 360; y++) {
+		const int sy = oy + ((y - oy) * 256) / zoom;
+		const uint16_t *row = s + (sy < 0 ? 0 : sy > 359 ? 359 : sy) * 640;
+		const int shift = y >= glitch && y < glitch + 26 ? 18 : 0;
 		uint32_t *d = c + y * 2 * W;
 		for (int x = 0; x < 640; x++) {
-			// deslocado 240 pixels para a esquerda: olhos e mao ficam fora do menu
-			const uint32_t v = x < 520 ? s[y * 640 + x + 120] : 0, r = v >> 11, g = v >> 5 & 63, b = v & 31;
+			const int from = sx[x] + shift;
+			const uint32_t v = from >= 0 && from < 640 ? row[from] : 0, r = v >> 11, g = v >> 5 & 63, b = v & 31;
 			d[x * 2] = d[x * 2 + 1] = 0xFF000000 | (r << 3 | r >> 2) << 16 | (g << 2 | g >> 4) << 8 | (b << 3 | b >> 2);
 		}
 		memcpy(d + W, d, W * 4);
 	}
+	// olhos (no video: 272,170 e 348,164) acompanhando o zoom
+	const int eye[2][2] = { { 272, 170 }, { 348, 164 } };
+	for (int i = 0; i < 2; i++)
+		glow_dot(c, ((eye[i][0] - ox) * zoom / 256 + ox - 120) * 2, ((eye[i][1] - oy) * zoom / 256 + oy) * 2,
+			26 + breathe / 6, 70 + breathe / 2);
 }
 static void draw_menu(uint32_t *c, const Assets *a, int worlds, int sel, const Config *cfg, int ms, const char *info, const char *message)
 {

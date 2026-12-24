@@ -19,9 +19,53 @@ def find(suffix):
     hit = sorted((k for k in res if k.endswith("/" + suffix)), key=lambda k: ("vsgabs" not in k, len(k)))
     return Image.open(src / res[hit[0]]).convert("RGBA") if hit else None
 
+def atlas_character(name, j, base, role):
+    """Personagem do Adobe Animate: cada quadro e montado com pecas do atlas e uma matriz por peca."""
+    at = j["adobeAtlas"]
+    tex = [find(f"{name}/{t}") for t in at["textures"]]
+    parts = {}
+    def piece(i):
+        if i not in parts:
+            t, x, y, w, h = at["sprites"][i][:5]
+            parts[i] = tex[t].crop((x, y, x + w, y + h))
+        return parts[i]
+    def corners(e):
+        w, h = piece(e[0]).size
+        a, b, c, d, tx, ty = e[1]
+        return [(a * px + c * py + tx, b * px + d * py + ty) for px, py in ((0, 0), (w, 0), (0, h), (w, h))]
+    by = {a["anim"]: a for a in j["animations"]}
+    pick = []
+    for k in ("idle", "left", "down", "up", "right"):
+        fr = (by.get(k) or by.get("idle") or j["animations"][0])["frames"]
+        pick.append(([f["adobeFrame"] for f in fr[::max(1, -(-len(fr) // 6))]], max(1, round(24 / max(1, -(-len(fr) // 6))))))
+    pts = [p for ids, _ in pick for i in ids for e in at["frames"][i] for p in corners(e)]
+    x0, y0 = min(p[0] for p in pts), min(p[1] for p in pts)
+    W0, H0 = int(max(p[0] for p in pts) - x0) + 1, int(max(p[1] for p in pts) - y0) + 1
+    scale = j.get("scale", 1) or 1
+    k = min(1.0, 1100 / max(W0, H0))  # limita o tamanho do quadro montado
+    bx = base[0] + j.get("position", [0, 0])[0] + 250 - W0 * scale / 2
+    by_ = base[1] + j.get("position", [0, 0])[1] + 750 - H0 * scale
+    def render(i):
+        out = Image.new("RGBA", (max(1, round(W0 * k)), max(1, round(H0 * k))))
+        for e in at["frames"][i]:
+            a, b, c, d, tx, ty = e[1]
+            a, b, c, d, tx, ty = a * k, b * k, c * k, d * k, (tx - x0) * k, (ty - y0) * k
+            det = a * d - b * c
+            if abs(det) < 1e-6: continue
+            im = piece(e[0])
+            mul = e[2][:4]
+            if mul != [1, 1, 1, 1]:
+                im = Image.merge("RGBA", [ch.point(lambda v, m=m: min(255, int(v * m))) for ch, m in zip(im.split(), mul)])
+            inv = (d / det, -c / det, (c * ty - d * tx) / det, -b / det, a / det, (b * tx - a * ty) / det)
+            out.alpha_composite(im.transform(out.size, Image.AFFINE, inv, Image.BILINEAR))
+        return out
+    return [([(render(i), bx, by_, W0 * scale, H0 * scale) for i in ids], fps) for ids, fps in pick]
+
 def character(name, base, role):
     """5 animacoes (idle, esquerda, baixo, cima, direita) em coordenadas do mundo."""
     j = load(src / f"{name}.json")
+    if "adobeAtlas" in j:
+        return atlas_character(name, j, base, role)
     by = {a["anim"]: a for a in j["animations"]}
     idle = by.get("idle") or by.get("idle-loop")
     if not idle and "danceLeft" in by:

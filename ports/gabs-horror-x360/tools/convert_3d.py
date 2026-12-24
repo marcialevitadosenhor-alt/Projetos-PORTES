@@ -338,6 +338,13 @@ def main():
                 elif glb(c["modelResourceName"]): place_model(scene, glb(c["modelResourceName"]), c, inst, 12 if len(three) <= 50 else 1)
             except (KeyError, ValueError, OSError) as e:
                 print("  objeto ignorado", o["name"], repr(e))
+        # fases sem malha de colisao propria: o que aparece parado vira chao e parede
+        if not scene.solid:
+            scene.solid = [g[2] for lst in scene.static.values() for g in lst]
+        if scene.solid and not scene.start:
+            p = np.concatenate(scene.solid)
+            mid = np.median(p, 0)
+            scene.start = (float(mid[0]), float(mid[1]) + 200, float(mid[2]), 150.0)
         save(l["name"], scene)
 
     # visualizador: cada modelo animado do jogo, sozinho, com a primeira animacao do proprio arquivo
