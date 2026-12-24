@@ -381,5 +381,26 @@ def main():
         title = path.stem.split("_", 2)[-1] if path.stem.startswith("BB368_") else path.stem
         save("Modelo " + title[:36], scene)
     (out / "worlds.txt").write_text("".join(worlds))
+    # Auditoria automatica: toda layout com objetos 3D deve ser contabilizada.
+    exported = {line.split("|", 1)[0] for line in worlds}
+    audit = []
+    missing = []
+    for layout in data["layouts"]:
+        if ONLY and layout["name"] not in ONLY:
+            continue
+        objs = {**globs, **{o["name"]: o for o in layout["objects"]}}
+        count = sum(1 for inst in layout["instances"]
+                    if objs.get(inst["name"], {}).get("type") in
+                    ("Scene3D::Model3DObject", "Scene3D::Cube3DObject"))
+        if count:
+            ok = layout["name"] in exported
+            audit.append(f"{'OK' if ok else 'MISSING'}|{layout['name']}|{count} objetos 3D\\n")
+            if not ok:
+                missing.append(layout["name"])
+    (out / "worlds_audit.txt").write_text("".join(audit))
+    if "Banban" in missing:
+        raise RuntimeError("A fase 3D Banban nao foi exportada; consulte worlds_audit.txt")
+    if missing:
+        print("ATENCAO: layouts 3D sem geometria exportavel:", ", ".join(missing))
 
 main()
