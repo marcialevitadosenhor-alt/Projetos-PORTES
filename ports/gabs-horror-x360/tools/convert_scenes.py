@@ -14,16 +14,20 @@ def argb(im):
     r, g, b, a = im.split()
     return Image.merge("RGBA", (a, r, g, b)).tobytes()
 
+_files_by_name = None
+
 def find(suffix):
+    global _files_by_name
     # Resource names podem variar em caixa e separador entre Windows/GDevelop e Linux.
     suffix = suffix.replace("\\\\", "/").replace("\\", "/").lower().lstrip("/")
     hit = sorted((k for k in res if k.replace("\\\\", "/").replace("\\", "/").lower().endswith("/" + suffix)),
                  key=lambda k: ("vsgabs" not in k.lower(), len(k)))
-    files = {p.name.lower(): p for p in src.iterdir() if p.is_file()}
+    if _files_by_name is None:
+        _files_by_name = {p.name.lower(): p for p in src.iterdir() if p.is_file()}
     for key in hit:
         file = src / res[key]
         if not file.is_file():
-            file = files.get(pathlib.Path(res[key].replace("\\\\", "/")).name.lower())
+            file = _files_by_name.get(pathlib.Path(res[key].replace("\\\\", "/")).name.lower())
         if file and file.is_file():
             try:
                 return Image.open(file).convert("RGBA")
