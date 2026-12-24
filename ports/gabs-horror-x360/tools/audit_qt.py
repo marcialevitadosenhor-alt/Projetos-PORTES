@@ -61,11 +61,11 @@ for marker in ("DodgeAnimActive", "ImpactCursor", "newDadDrainHealthValue"):
         if pos < 0:
             break
         a, b = max(0, pos - 3200), min(len(source), pos + 1800)
-        focus.append(f"\\n## CONTEXTO COMPLETO {marker} @ {pos}\\n\\n```javascript\\n{source[a:b]}\\n```\\n")
+        focus.append(f"\n## CONTEXTO COMPLETO {marker} @ {pos}\n\n```javascript\n{source[a:b]}\n```\n")
         pos += len(marker)
         found += 1
 sections.extend(focus)
-report = "\\n".join(sections)
+report = "\n".join(sections)
 output.parent.mkdir(parents=True, exist_ok=True)
 output.write_text(report, encoding="utf-8")
 print(report)
