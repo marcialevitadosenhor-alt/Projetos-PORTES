@@ -21,6 +21,38 @@ if not files:
 sections = [f"# Auditoria QT do codigo original\n\nFonte: {files[0]}\n"]
 source = files[0].read_text(encoding="utf-8", errors="replace")
 total = 0
+
+# O gatilho SpacePressed e o dreno podem ser definidos em scripts auxiliares,
+# nao apenas no code12.js. Procura todos os JS do jogo antes de mapear o controle.
+for js in sorted(root.rglob("*.js")):
+    if js == files[0]:
+        continue
+    try:
+        other = js.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        continue
+    for marker in ("SpacePressed", "HealthDrain", "DodgeAnimActive"):
+        positions = []
+        start = 0
+        while len(positions) < 6:
+            pos = other.find(marker, start)
+            if pos < 0:
+                break
+            positions.append(pos)
+            start = pos + len(marker)
+        if positions:
+            sections.append(f"\\n## SCRIPT AUXILIAR {js.relative_to(root)} — {marker} ({len(positions)} trechos)\\n")
+            for pos in positions:
+                a, b = max(0, pos - 1800), min(len(other), pos + 1800)
+                sections.append(f"\\nOffset {a}-{b}:\\n\\n```javascript\\n{other[a:b]}\\n```\\n")
+                total += b - a
+                if total > 95000:
+                    sections.append("[Limite global de auditoria atingido.]")
+                    break
+        if total > 95000:
+            break
+    if total > 95000:
+        break
 for term in terms:
     positions = []
     start = 0
