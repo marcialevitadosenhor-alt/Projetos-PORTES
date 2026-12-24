@@ -10,10 +10,13 @@ FPS = 12
 DTYPE = {5120: "i1", 5121: "u1", 5122: "<i2", 5123: "<u2", 5125: "<u4", 5126: "<f4"}
 NCOMP = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4, "MAT4": 16}
 
+def norm_resource(name):
+    return str(name).replace("\\\\", "/").replace("\\", "/").lower()
+
 def resources():
     s = (src / "data.js").read_text(encoding="utf-8")
     d = json.JSONDecoder().raw_decode(s[s.index("{"):])[0]
-    return d, {r["name"]: r["file"] for r in d["resources"]["resources"]}
+    return d, {norm_resource(r["name"]): r["file"] for r in d["resources"]["resources"]}
 
 def qmat(q):
     x, y, z, w = q
@@ -319,7 +322,7 @@ def main():
     cache, worlds = {}, []
     def glb(name):
         if name not in cache:
-            try: cache[name] = Glb(src / res.get(name, name))
+            try: cache[name] = Glb(src / res.get(norm_resource(name), name.replace("\\\\", "/").replace("\\", "/")))
             except (OSError, ValueError) as e:
                 print("  modelo ignorado", name, e); cache[name] = None
         return cache[name]
