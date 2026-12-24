@@ -14,8 +14,10 @@ typedef struct { char name[48], file[16]; } World;
 typedef struct { Image bg, stage, note[4], rec[4], font; Song songs[64]; int count; World worlds[64]; int nworlds; } Assets;
 
 static uint32_t be32(const uint8_t *b) { return (uint32_t)b[0] << 24 | b[1] << 16 | b[2] << 8 | b[3]; }
+static char load_missing[64]; // ultimo arquivo que nao abriu ou veio cortado
 static int load_image(Image *im, const char *dir, const char *name)
 {
+	snprintf(load_missing, sizeof load_missing, "%s", name);
 	char path[128];
 	uint8_t h[8];
 	snprintf(path, sizeof path, "%s%s", dir, name);
@@ -45,6 +47,8 @@ static int load_assets(Assets *a, const char *dir)
 		snprintf(name, sizeof name, "rec%d.raw", i);
 		ok = ok && load_image(&a->rec[i], dir, name);
 	}
+	if (!ok) return 0;
+	snprintf(load_missing, sizeof load_missing, "songs.txt");
 	snprintf(line, sizeof line, "%ssongs.txt", dir);
 	FILE *f = fopen(line, "rb");
 	if (!f) return 0;
@@ -182,7 +186,7 @@ static void draw_menu(uint32_t *c, const Assets *a, int worlds, int sel, int ult
 	memcpy(c, a->bg.px, W * H * 4);
 	rect(c, 36, 56, 568, 628, 0xFF9A0C0C);
 	rect(c, 40, 60, 560, 620, 0xFF140406);
-	text(c, a, 70, 80, 0xFFFF2A2A, worlds ? "CENARIOS E MODELOS 3D" : "GABS HORROR 3D");
+	text(c, a, 70, 80, 0xFFFF2A2A, worlds ? "CENARIOS E MODELOS 3D" : "GABS HORROR 3D  v12");
 	const int count = worlds ? a->nworlds : a->count;
 	for (int i = sel / 12 * 12; i < count && i < sel / 12 * 12 + 12; i++)
 	{

@@ -155,7 +155,11 @@ static int fail(const char *what, uint32_t status)
 int main(void)
 {
 	xsdk_log_write("inicio");
-	if (!load_assets(&assets, DIR)) return fail("Pasta data ausente ou incompleta", 0);
+	if (!load_assets(&assets, DIR)) {
+		static char why[96];
+		snprintf(why, sizeof why, "Arquivo faltando ou cortado: data\\%s", load_missing);
+		return fail(why, 0);
+	}
 	xsdk_log_write("recursos ok: %d musicas, %d cenas 3D", assets.count, assets.nworlds);
 	uint32_t width = 0, height = 0;
 	NTSTATUS status = xsdk_gpu_open();
