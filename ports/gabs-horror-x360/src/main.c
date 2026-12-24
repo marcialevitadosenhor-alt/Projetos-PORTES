@@ -18,6 +18,7 @@ static Assets assets;
 static Adpcm song;
 static volatile int stop, paused, ended;
 static Scene scene;
+static int world_ready;
 
 static void *feed(void *unused)
 {
@@ -295,7 +296,8 @@ int main(void)
 	if (width != W || height != H) return fail("Resolucao de video inesperada", width << 16 | height);
 	status = xsdk_texture_init(&frame, XSDK_FORMAT_A8R8G8B8, W, H, 1, true);
 	if (!NT_SUCCESS(status)) return fail("Falha na textura da tela", status);
-	if (!world_init()) xsdk_log_write("FAIL: shaders 3D");
+	world_ready = world_init();
+	if (!world_ready) xsdk_log_write("FAIL: shaders 3D; modo 3D desativado para evitar acesso a shaders invalidos");
 	int sel[2] = { 0 }, mode = 0, held_frames = 0;
 	int title_sel = 0, title_page = 0;
 	unsigned ticks = 0;
@@ -342,7 +344,8 @@ int main(void)
 		if (held_frames > 14 && held_frames % 3 == 0) hit |= b & (INPUT_GAMEPAD_DPAD_UP | INPUT_GAMEPAD_DPAD_DOWN);
 		const int count = mode ? assets.nworlds : assets.count;
 		if (hit & INPUT_GAMEPAD_BACK) { title_page = 0; continue; }
-		if (hit & INPUT_GAMEPAD_Y && assets.nworlds) { mode ^= 1; message = 0; continue; }
+		if (hit & INPUT_GAMEPAD_Y && assets.nworlds && world_ready) { mode ^= 1; message = 0; continue; }
+		if (hit & INPUT_GAMEPAD_Y && assets.nworlds && !world_ready) message = "3D indisponivel: falha ao iniciar shaders";
 		const Config before = cfg;
 		if (hit & INPUT_GAMEPAD_X) cfg.gfx = (cfg.gfx + 1) % 3;
 		if (hit & INPUT_GAMEPAD_DPAD_LEFT) cfg.opt = (cfg.opt + 3) % 4;
