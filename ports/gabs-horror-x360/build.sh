@@ -17,6 +17,18 @@ cp build-hello/hello.xex out/GabsHorror360/teste.xex
 cp build/gabs.xex out/GabsHorror360/
 python3 tools/convert_ui.py "$1" out/GabsHorror360/data
 python3 tools/convert_songs.py "$1" out/GabsHorror360/data
+# Mods FNF opcionais: informe os dois ZIPs via variaveis de ambiente.
+if [ -n "${GABS_FNF_SONIC_ZIP:-}" ] || [ -n "${GABS_FNF_CHARA_ZIP:-}" ]; then
+    if [ -z "${GABS_FNF_SONIC_ZIP:-}" ] || [ -z "${GABS_FNF_CHARA_ZIP:-}" ]; then
+        echo "Defina GABS_FNF_SONIC_ZIP e GABS_FNF_CHARA_ZIP juntos." >&2
+        exit 1
+    fi
+    python3 tools/import_fnf_mods.py --sonic "$GABS_FNF_SONIC_ZIP" --chara "$GABS_FNF_CHARA_ZIP" --out out/GabsHorror360/data
+    for chart in out/GabsHorror360/data/mods/*.chr; do
+        [ -f "$chart" ] || continue
+        build/host_test "$chart"
+    done
+fi
 # Regressao automatica: toca cada chart em simulacao e detecta notas perdidas/ordem invalida.
 cc -O2 -Wall -Wextra -Werror src/host_test.c -o build/host_test
 for chart in out/GabsHorror360/data/*.chr; do
