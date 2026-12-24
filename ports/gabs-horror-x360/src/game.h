@@ -489,4 +489,8 @@ static void draw_play(uint32_t *c, const Assets *a, const Note *n, int count, co
 	rect(c, 340, 640, 600, 18, 0xFFB02020);
 	rect(c, 340, 640, (int)(600 * p->health), 18, 0xFF30D030);
 	big_text(c, a, 300, now - fx_miss_at < 180 ? 0xFFFF4040 : 0xFFFFFF40, 3, message);
+	if (dodge_active(p, now)) {
+		blend(c, 930, 48, 150, 42, 0xFF9A0C0C, 210);
+		text(c, a, 944, 54, 0xFFFFFFFF, "ESQUIVA");
+	}
 }
