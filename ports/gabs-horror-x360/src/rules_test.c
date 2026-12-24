@@ -37,6 +37,27 @@ int main(void)
 		p = tap(good[i], 0, 1.0f, 1.0f);
 		assert(p.hits == 1 && p.score == 350 && near(p.health, 0.52f));
 	}
+	// Busca binaria deve limitar a janela de julgamento sem perder notas proximas.
+	Note sorted[] = {
+		{ .t = 100, .lane = 0, .player = 1 }, { .t = 900, .lane = 1, .player = 1 },
+		{ .t = 1000, .lane = 2, .player = 1 }, { .t = 1200, .lane = 3, .player = 1 }
+	};
+	assert(note_lower_bound(sorted, 4, 901) == 2);
+	play_init(&p);
+	assert(press(&p, sorted, 4, 2, 1000) != 0 && p.hits == 1);
+	// Expiracao avanca um cursor e nunca aplica o mesmo miss duas vezes.
+	Note misses[] = { { .t = 100, .player = 1 }, { .t = 200, .player = 1 }, { .t = 300, .player = 1 } };
+	play_init(&p);
+	expire(&p, misses, 3, 1000);
+	assert(p.expire_cursor == 3 && p.misses == 3);
+	expire(&p, misses, 3, 2000);
+	assert(p.expire_cursor == 3 && p.misses == 3);
+	// Holds so consultam a janela de duracao maxima e mantem ganho proporcional ao tempo.
+	Note held_note = { .t = 100, .len = 400, .lane = 0, .player = 1, .done = 2 };
+	play_init(&p);
+	p.max_hold_ms = 400;
+	hold(&p, &held_note, 1, 1u, 300, 100);
+	assert(p.score == 25 && near(p.health, 0.505f));
 	puts("regras ok");
 	return 0;
 }
