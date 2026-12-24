@@ -404,6 +404,7 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     globs = {o["name"]: o for o in data["objects"]}
     cache, worlds, conversion_errors = {}, [], []
+    dynamic_instances_by_layout = {}
     def glb(name):
         if name not in cache:
             try:
@@ -433,6 +434,7 @@ def main():
         instances = layout_instances(l)
         if l["name"] == "luna_end":
             dynamic_instances = runtime_script_instances(src, l, {**globs, **{o["name"]: o for o in l["objects"]}})
+            dynamic_instances_by_layout[l["name"]] = dynamic_instances
             print("  INSTANCIAS DINAMICAS:", len(dynamic_instances))
             instances += dynamic_instances
         if l["name"] in ("luna_end", "Only Up", "Only Up Chained"):
@@ -510,7 +512,9 @@ def main():
         if ONLY and layout["name"] not in ONLY:
             continue
         objs = {**globs, **{o["name"]: o for o in layout["objects"]}}
-        count = sum(1 for inst in layout_instances(layout)
+        audited_instances = layout_instances(layout)
+        audited_instances += dynamic_instances_by_layout.get(layout["name"], [])
+        count = sum(1 for inst in audited_instances
                     if objs.get(inst["name"], {}).get("type") in
                     ("Scene3D::Model3DObject", "Scene3D::Cube3DObject"))
         if count:
