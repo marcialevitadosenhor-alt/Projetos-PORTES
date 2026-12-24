@@ -27,6 +27,11 @@ Original: GDevelop (JavaScript, PixiJS/Three.js) em Electron. Nao ha codigo nati
 - O conversor 2D procura texturas ignorando diferencas de caixa e separadores, com cache do indice de arquivos para nao penalizar a conversao.
 - Os testes de regras agora cobrem busca binaria, cursor de misses e notas longas.
 
+## Estado da ultima conversao (24/12/2026)
+- `luna_end`: parser recuperou 71 instancias 3D criadas por eventos JavaScript e as incluiu na exportacao; auditoria da cena exportada: 64 objetos 3D, 167148 vertices visiveis e 97 malhas de colisao. A auditoria `worlds_audit.txt` agora contabiliza tambem essas instancias dinamicas.
+- `Banban`: 501 objetos 3D, 2532780 vertices visiveis e 731 malhas de colisao na conversao atual.
+- Compilacao GitHub Actions concluida e artefato `GabsHorror360` gerado (aprox. 335 MiB). Sucesso de compilacao nao equivale a teste no Xbox 360.
+
 ## Onde parou / proximos passos
 - Testar no console a ultima release (nada foi testado em hardware ate agora).
 - Multiplicador de perda por dificuldade/evento (`LossMultiplier`, eventos `newLossMultiplier` no `code12.js`): o port usa sempre 1.
