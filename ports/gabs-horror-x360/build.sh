@@ -22,6 +22,27 @@ for chart in out/GabsHorror360/data/*.chr; do
 done
 python3 tools/convert_scenes.py "$1" out/GabsHorror360/data
 # Localiza a logica original que instancia os objetos 3D ausentes do layout luna_end.
+# Diagnostico dirigido: eventos GDevelop que criam a geometria de luna_end em runtime.
+python3 - "$1" <<'PY'
+import pathlib, re, sys
+root = pathlib.Path(sys.argv[1])
+terms = ("EndRoom0BasePiso", "EndRoom0BaseColisao", "EndRoom0Limites", "EndCeuEstrelas", "EndRoom1BasePiso", "EndRoom2BasePiso")
+for path in sorted(root.rglob("*.js")):
+    if not path.name.startswith("code"):
+        continue
+    source = path.read_text(encoding="utf-8", errors="ignore")
+    hits = []
+    for term in terms:
+        for m in re.finditer(re.escape(term), source):
+            a, b = max(0, m.start()-900), min(len(source), m.end()+1400)
+            chunk = source[a:b]
+            if any(k in chunk for k in ("createObjectOnScene", "createObject", "addObject", "createObjectsFrom")):
+                hits.append((m.start(), term, chunk))
+    if hits:
+        print("DYNAMIC OBJECT CREATION", path.name, "matches=", len(hits))
+        for _, term, chunk in hits[:100]:
+            print("CREATE CONTEXT", term, repr(chunk))
+PY
 python3 - "$1" <<'PY'
 import pathlib, re, sys
 root = pathlib.Path(sys.argv[1])
