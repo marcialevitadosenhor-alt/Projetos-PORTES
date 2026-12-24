@@ -13,6 +13,15 @@ Original: GDevelop (JavaScript, PixiJS/Three.js) em Electron. Nao ha codigo nati
 - Danos (multiplicador de perda 1): Suicide 2,75%, Muddle 3,5% e -10 pontos, Hurt 15% (2,4% em Termination). Majin e nota normal.
 - Teste: `cc src/rules_test.c -o /tmp/rules && /tmp/rules`; robo (`src/host_test.c`) completou os 32 charts.
 
+## Revisao de fidelidade e desempenho (24/12/2026)
+- O processamento do chart usa busca binaria para localizar notas na janela ativa; misses e notas do oponente avancam por cursores, evitando revarrer milhares de notas antigas a cada quadro.
+- A renderizacao de notas tambem comeca na janela temporal visivel, em vez de percorrer o historico inteiro da musica.
+- O conversor 3D exporta layouts compostos somente por cubos, que antes eram descartados por uma condicao que exigia Model3D.
+- Cenas 3D grandes preservam amostras de animacao (ate 6 quadros baked em vez de congelar tudo em uma pose).
+- O leitor glTF aceita accessors sparse e accessors sem bufferView, usados por alguns modelos.
+- O conversor 2D procura texturas ignorando diferencas de caixa e separadores, com cache do indice de arquivos para nao penalizar a conversao.
+- Os testes de regras agora cobrem busca binaria, cursor de misses e notas longas.
+
 ## Onde parou / proximos passos
 - Testar no console a ultima release (nada foi testado em hardware ate agora).
 - Multiplicador de perda por dificuldade/evento (`LossMultiplier`, eventos `newLossMultiplier` no `code12.js`): o port usa sempre 1.
