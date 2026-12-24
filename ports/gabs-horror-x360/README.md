@@ -13,6 +13,11 @@ Original: GDevelop (JavaScript, PixiJS/Three.js) em Electron. Nao ha codigo nati
 - Danos (multiplicador de perda 1): Suicide 2,75%, Muddle 3,5% e -10 pontos, Hurt 15% (2,4% em Termination). Majin e nota normal.
 - Teste: `cc src/rules_test.c -o /tmp/rules && /tmp/rules`; robo (`src/host_test.c`) completou os 32 charts.
 
+## Revisao adicional (24/12/2026)
+- O carregador CHR valida faixa, tipo, jogador e ordem temporal das notas; arquivos corrompidos ou fora de ordem sao rejeitados em vez de alimentar busca binaria com dados invalidos.
+- O conversor de cenas resolve texturas de atlas por caminho normalizado e, como fallback, por nome do arquivo. Se uma textura do atlas realmente faltar, a conversao informa o nome em vez de omitir silenciosamente o personagem.
+- O conversor 3D resolve modelos e texturas de cubos por caminhos normalizados e nome de arquivo, e fecha imagens GLB apos copiar os pixels para evitar acumulo de descritores em cenas com centenas de texturas.
+
 ## Revisao de fidelidade e desempenho (24/12/2026)
 - O processamento do chart usa busca binaria para localizar notas na janela ativa; misses e notas do oponente avancam por cursores, evitando revarrer milhares de notas antigas a cada quadro.
 - A renderizacao de notas tambem comeca na janela temporal visivel, em vez de percorrer o historico inteiro da musica.
