@@ -15,5 +15,10 @@ cp build-hello/hello.xex out/GabsHorror360/teste.xex
 cp build/gabs.xex out/GabsHorror360/
 python3 tools/convert_ui.py "$1" out/GabsHorror360/data
 python3 tools/convert_songs.py "$1" out/GabsHorror360/data
+# Regressao automatica: toca cada chart em simulacao e detecta notas perdidas/ordem invalida.
+cc -O2 -Wall -Wextra -Werror src/host_test.c -o build/host_test
+for chart in out/GabsHorror360/data/*.chr; do
+    build/host_test "$chart"
+done
 python3 tools/convert_scenes.py "$1" out/GabsHorror360/data
 python3 tools/convert_3d.py "$1" out/GabsHorror360/data
