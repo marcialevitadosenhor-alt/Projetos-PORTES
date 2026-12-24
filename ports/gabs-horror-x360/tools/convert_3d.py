@@ -375,6 +375,10 @@ def main():
         worlds.append(f"{title}|{file}\n")
 
     for l in data["layouts"]:
+        if l["name"] in ("luna_end", "Only Up", "Only Up Chained"):
+            print("  DIAGNOSTICO LAYOUT:", l["name"], "keys=", sorted(l.keys()))
+            print("  DIAGNOSTICO INSTANCIAS:", [(i.get("name"), objs_type) for i in l.get("instances", []) for objs_type in [next((o.get("type") for o in data.get("objects", []) if o.get("name") == i.get("name")), "local/nao encontrado")]])
+            print("  DIAGNOSTICO EVENTOS:", json.dumps(l.get("events", l.get("eventsSheet", {})), ensure_ascii=False)[:12000])
         if ONLY and l["name"] not in ONLY: continue
         objs = {**globs, **{o["name"]: o for o in l["objects"]}}
         three = [(objs[i["name"]], i) for i in l["instances"]
