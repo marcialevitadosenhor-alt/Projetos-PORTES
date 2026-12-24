@@ -22,15 +22,21 @@ def find(suffix):
     suffix = suffix.replace("\\\\", "/").replace("\\", "/").lower().lstrip("/")
     hit = sorted((k for k in res if k.replace("\\\\", "/").replace("\\", "/").lower().endswith("/" + suffix)),
                  key=lambda k: ("vsgabs" not in k.lower(), len(k)))
+    # Alguns atlases referenciam texturas pelo nome curto, sem a pasta do personagem.
+    if not hit:
+        base = pathlib.PurePosixPath(suffix).name
+        hit = sorted((k for k in res if pathlib.PurePosixPath(k.replace("\\\\", "/").lower()).name == base),
+                     key=lambda k: ("vsgabs" not in k.lower(), len(k)))
     if _files_by_name is None:
-        _files_by_name = {p.name.lower(): p for p in src.iterdir() if p.is_file()}
+        _files_by_name = {p.name.lower(): p for p in src.rglob("*") if p.is_file()}
     for key in hit:
         file = src / res[key]
         if not file.is_file():
             file = _files_by_name.get(pathlib.Path(res[key].replace("\\\\", "/")).name.lower())
         if file and file.is_file():
             try:
-                return Image.open(file).convert("RGBA")
+                with Image.open(file) as image_file:
+                    return image_file.convert("RGBA").copy()
             except (OSError, ValueError) as e:
                 print("  textura invalida:", suffix, file.name, e)
     if hit:
