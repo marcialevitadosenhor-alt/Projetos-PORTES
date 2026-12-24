@@ -38,7 +38,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: GabsHorror360
-          path: ports/gabs-horror-x360/out/GabsHorror360
+          path: |\n            ports/gabs-horror-x360/out/GabsHorror360\n            ports/gabs-horror-x360/out/QT_SOURCE_AUDIT.md
       - env:
           GH_TOKEN: ${{ github.token }}
         run: |
