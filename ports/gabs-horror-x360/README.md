@@ -28,7 +28,7 @@ Original: GDevelop (JavaScript, PixiJS/Three.js) em Electron. Nao ha codigo nati
 - Os testes de regras agora cobrem busca binaria, cursor de misses e notas longas.
 
 ## Estado da ultima conversao (24/12/2026)
-- `luna_end`: parser recuperou 71 instancias 3D criadas por eventos JavaScript e as incluiu na exportacao; auditoria da cena exportada: 64 objetos 3D, 167148 vertices visiveis e 97 malhas de colisao. A auditoria `worlds_audit.txt` agora contabiliza tambem essas instancias dinamicas.
+- `luna_end`: parser encontrou 71 chamadas de criacao e deduplicou 63 instancias 3D unicas criadas por eventos JavaScript, incluindo-as na exportacao; auditoria da cena exportada: 64 objetos 3D, 167148 vertices visiveis e 97 malhas de colisao. A auditoria `worlds_audit.txt` agora contabiliza tambem essas instancias dinamicas.
 - `Banban`: 501 objetos 3D, 2532780 vertices visiveis e 731 malhas de colisao na conversao atual.
 - Compilacao GitHub Actions concluida e artefato `GabsHorror360` gerado (aprox. 335 MiB). Sucesso de compilacao nao equivale a teste no Xbox 360.
 
