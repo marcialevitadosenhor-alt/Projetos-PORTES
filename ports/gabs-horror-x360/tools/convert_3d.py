@@ -44,16 +44,33 @@ class Glb:
 
     def acc(self, i):
         a = self.j["accessors"][i]
-        v = self.j["bufferViews"][a["bufferView"]]
         t = np.dtype(DTYPE[a["componentType"]])
         nc, count = NCOMP[a["type"]], a["count"]
-        off = v.get("byteOffset", 0) + a.get("byteOffset", 0)
-        stride = v.get("byteStride") or nc * t.itemsize
-        raw = np.frombuffer(self.buffers[v["buffer"]], np.uint8, (count - 1) * stride + nc * t.itemsize, off)
-        rows = np.lib.stride_tricks.as_strided(raw, (count, nc * t.itemsize), (stride, 1))
-        x = np.ascontiguousarray(rows).view(t).reshape(count, nc)
+        # Accessors sem bufferView e sparse sao validos no glTF: baseiam-se em zeros.
+        x = np.zeros((count, nc), dtype=t)
+        if "bufferView" in a:
+            v = self.j["bufferViews"][a["bufferView"]]
+            off = v.get("byteOffset", 0) + a.get("byteOffset", 0)
+            stride = v.get("byteStride") or nc * t.itemsize
+            raw = np.frombuffer(self.buffers[v["buffer"]], np.uint8,
+                                (count - 1) * stride + nc * t.itemsize, off)
+            rows = np.lib.stride_tricks.as_strided(raw, (count, nc * t.itemsize), (stride, 1))
+            x = np.ascontiguousarray(rows).view(t).reshape(count, nc)
+        if "sparse" in a:
+            sp = a["sparse"]
+            iv = self.j["bufferViews"][sp["indices"]["bufferView"]]
+            it = np.dtype(DTYPE[sp["indices"]["componentType"]])
+            io = iv.get("byteOffset", 0) + sp["indices"].get("byteOffset", 0)
+            ids = np.frombuffer(self.buffers[iv["buffer"]], dtype=it, count=sp["count"], offset=io).astype(np.int64)
+            vv = self.j["bufferViews"][sp["values"]["bufferView"]]
+            vo = vv.get("byteOffset", 0) + sp["values"].get("byteOffset", 0)
+            values = np.frombuffer(self.buffers[vv["buffer"]], dtype=t, count=sp["count"] * nc, offset=vo).reshape(sp["count"], nc)
+            x[ids] = values
         if a.get("normalized"):
-            x = np.maximum(x / np.iinfo(t).max, -1.0)
+            if np.issubdtype(t, np.signedinteger):
+                x = np.maximum(x.astype(float) / np.iinfo(t).max, -1.0)
+            else:
+                x = x.astype(float) / np.iinfo(t).max
         return x
 
     def image(self, tex):
