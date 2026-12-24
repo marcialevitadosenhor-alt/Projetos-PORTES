@@ -368,7 +368,8 @@ static void draw_play(uint32_t *c, const Assets *a, const Note *n, int count, co
 		center(c, &a->rec[l], 120 + lane_x[l], 110, 0xFF808080);
 		center(c, &a->rec[l], 785 + lane_x[l], 110, held >> l & 1 ? 0xFFFFFFFF : now - fx_miss_at < 180 ? 0xFFFF4040 : 0xFF909090);
 	}
-	for (int i = 0; i < count; i++) {
+	// O chart e ordenado por tempo: pula notas antigas fora da janela visivel.
+	for (int i = note_lower_bound(n, count, now - p->max_hold_ms - 200); i < count; i++) {
 		int dt = (int)n[i].t - now;
 		if (dt > 1100) break;
 		if (dt + n[i].len < -200) continue;
