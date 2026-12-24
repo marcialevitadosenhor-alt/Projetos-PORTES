@@ -34,7 +34,7 @@ Original: GDevelop (JavaScript, PixiJS/Three.js) em Electron. Nao ha codigo nati
 
 ## Onde parou / proximos passos
 - Testar no console a ultima release (nada foi testado em hardware ate agora).
-- Multiplicador de perda por dificuldade/evento (`LossMultiplier`, eventos `newLossMultiplier` no `code12.js`): o port usa sempre 1.
+- Termination: o evento normal de `code12.js` agora aplica `LossMultiplier=2.175` e ganho de vida `1.085`; as demais musicas mantem multiplicadores base 1. Ainda falta portar mudancas dinamicas de dificuldade/evento ao longo da musica.
 - Dreno de vida (`HealthDrain`), esquiva (`Dodge*`) e eventos de camera das musicas: nao portados.
 - Logica das cenas 3D (eventos, objetos em tempo de execucao, luzes, sprites 3D).
 - Efeitos visuais de Muddle: nao investigados.
