@@ -1,6 +1,5 @@
 // Gabs Horror 3D, Xbox 360: menu de musicas e jogo de ritmo.
 #include <pthread.h>
-#include <math.h>
 #include "adpcm.h"
 #include "game.h"
 #include "world.h"
@@ -81,7 +80,7 @@ static void ui_tone(unsigned frequency, unsigned milliseconds)
 {
 	if (!frequency || !milliseconds || !NT_SUCCESS(xsdk_audio_open(2))) return;
 	const unsigned total = XSDK_AUDIO_RATE_HZ * milliseconds / 1000;
-	unsigned done = 0;
+	unsigned done = 0, queued = 0;
 	while (done < total) {
 		float *out;
 		if (!NT_SUCCESS(xsdk_audio_next_frame(100, &out))) break;
@@ -103,6 +102,14 @@ static void ui_tone(unsigned frequency, unsigned milliseconds)
 		}
 		done += XSDK_AUDIO_FRAME_SAMPLES;
 		xsdk_audio_queue_frame();
+		queued++;
+	}
+	/* Aguarda os quadros do efeito serem consumidos antes de fechar o driver. */
+	for (unsigned wait = 0; wait < 30; wait++) {
+		XsdkAudioStats stats;
+		xsdk_audio_stats(&stats);
+		if (stats.played >= queued) break;
+		xsdk_thread_sleep(5);
 	}
 	xsdk_audio_close();
 }
