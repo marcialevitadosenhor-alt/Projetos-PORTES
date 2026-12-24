@@ -8,6 +8,8 @@ make -C "$2" -j"$(nproc)" TOOLCHAIN="$TC/bin/powerpc-xsdk-elf-" build/host/libxs
 cmake -S . -B build -DCMAKE_TOOLCHAIN_FILE="$2/cmake/xsdk.cmake" -DXSDK_TOOLCHAIN="$TC"
 cmake --build build
 mkdir -p out/GabsHorror360
+# Auditoria de fonte: registra os eventos reais de esquiva/dreno para integrar sem adivinhar controles.
+python3 tools/audit_qt.py "$1" out/QT_SOURCE_AUDIT.md
 # teste minimo do SDK: se ele tambem voltar ao painel, o problema e o console/lancador e nao o jogo
 cmake -S "$2/samples/hello" -B build-hello -DCMAKE_TOOLCHAIN_FILE="$2/cmake/xsdk.cmake" -DXSDK_TOOLCHAIN="$TC"
 cmake --build build-hello
