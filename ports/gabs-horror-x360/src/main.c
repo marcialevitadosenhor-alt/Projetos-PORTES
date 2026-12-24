@@ -256,20 +256,50 @@ int main(void)
 	if (!NT_SUCCESS(status)) return fail("Falha na textura da tela", status);
 	if (!world_init()) xsdk_log_write("FAIL: shaders 3D");
 	int sel[2] = { 0 }, mode = 0, held_frames = 0;
+	int title_sel = 0, title_page = 0;
 	unsigned ticks = 0;
 	load_config();
 	load_records();
 	unsigned old = 0;
 	const char *message = 0;
+	// Menu principal animado; selecao e confirmacao no controle Xbox.
+	for (;;) {
+		const unsigned b = pad(), hit = b & ~old;
+		old = b;
+		if (hit & INPUT_GAMEPAD_DPAD_UP) title_sel = (title_sel + 3) % 4;
+		if (hit & INPUT_GAMEPAD_DPAD_DOWN) title_sel = (title_sel + 1) % 4;
+		if (hit & INPUT_GAMEPAD_BACK) break;
+		if (hit & INPUT_GAMEPAD_A) {
+			if (title_sel == 0) break;
+			if (title_sel == 1) title_page = 1;
+			if (title_sel == 2) title_page = 2;
+			if (title_sel == 3) return 0;
+		}
+		if (title_page && (hit & (INPUT_GAMEPAD_B | INPUT_GAMEPAD_START))) title_page = 0;
+		draw_title_menu(canvas, &assets, (int)(++ticks * 33), title_sel, title_page, &cfg);
+		if (!show()) return 0;
+	}
 	for (;;) {
 		const unsigned b = pad();
 		unsigned hit = b & ~old;
 		old = b;
+		// Tela de abertura dedicada; B/START retorna sem encerrar o jogo.
+		if (title_page != 0) {
+			if (hit & (INPUT_GAMEPAD_BACK | INPUT_GAMEPAD_B | INPUT_GAMEPAD_START)) title_page = 0;
+			if (title_page == 1) {
+				if (hit & INPUT_GAMEPAD_X) cfg.gfx = (cfg.gfx + 1) % 3;
+				if (hit & INPUT_GAMEPAD_DPAD_LEFT) cfg.opt = (cfg.opt + 3) % 4;
+				if (hit & INPUT_GAMEPAD_DPAD_RIGHT) cfg.opt = (cfg.opt + 1) % 4;
+			}
+			draw_title_menu(canvas, &assets, (int)(++ticks * 33), title_sel, title_page, &cfg);
+			if (!show()) break;
+			continue;
+		}
 		// direcional segurado continua andando
 		held_frames = b & (INPUT_GAMEPAD_DPAD_UP | INPUT_GAMEPAD_DPAD_DOWN) ? held_frames + 1 : 0;
 		if (held_frames > 14 && held_frames % 3 == 0) hit |= b & (INPUT_GAMEPAD_DPAD_UP | INPUT_GAMEPAD_DPAD_DOWN);
 		const int count = mode ? assets.nworlds : assets.count;
-		if (hit & INPUT_GAMEPAD_BACK) break;
+		if (hit & INPUT_GAMEPAD_BACK) { title_page = 0; continue; }
 		if (hit & INPUT_GAMEPAD_Y && assets.nworlds) { mode ^= 1; message = 0; continue; }
 		const Config before = cfg;
 		if (hit & INPUT_GAMEPAD_X) cfg.gfx = (cfg.gfx + 1) % 3;
@@ -295,7 +325,7 @@ int main(void)
 		char info[40] = "LB/RB: pagina";
 		if (!mode) snprintf(info, sizeof info, "RECORDE:%d %s", records[sel[0]], training ? "[TREINO]" : "START:treino");
 		draw_menu(canvas, &assets, mode, sel[mode], &cfg, (int)(++ticks * 33), info, message ? message
-			: mode ? "A:abrir Y:musicas BACK:sair" : "A:jogar Y:3D BACK:sair");
+			: mode ? "A:abrir Y:musicas BACK:menu" : "A:jogar Y:3D BACK:menu");
 		if (!show()) break;
 	}
 	xsdk_present_close();
