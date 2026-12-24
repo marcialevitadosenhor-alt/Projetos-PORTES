@@ -355,6 +355,43 @@ def layout_instances(layout):
             seen.add(marker); merged.append(inst)
     return merged
 
+def runtime_script_instances(root, layout, objects):
+    """Extrai instancias 3D criadas por eventos GDevelop em code*.js."""
+    if layout.get("name") != "luna_end":
+        return []
+    import re
+    created = []
+    for path in sorted(root.rglob("code*.js")):
+        try:
+            source = path.read_text(encoding="utf-8")
+        except (OSError, UnicodeError):
+            continue
+        maps = {}
+        for m in re.finditer(r'(gdjs\\.[A-Za-z0-9_$]+\\.mapOf[A-Za-z0-9_$]+)\\s*=\\s*Hashtable\\.newFrom\\(\\{\\s*"([^"]+)"\\s*:\\s*gdjs\\.[A-Za-z0-9_$]+\\.(GDA[A-Za-z0-9_$]+)Objects\\d+', source):
+            maps[m.group(1)] = (m.group(2), m.group(3))
+        for call in re.finditer(r'gdjs\\.evtTools\\.object\\.createObjectOnScene\\(runtimeScene,\\s*(gdjs\\.[A-Za-z0-9_$]+\\.mapOf[A-Za-z0-9_$]+),\\s*(-?[0-9.]+),\\s*(-?[0-9.]+),\\s*"[^"]*"\\)', source):
+            map_name, x, y = call.group(1), float(call.group(2)), float(call.group(3))
+            info = maps.get(map_name)
+            if not info:
+                continue
+            name, array_name = info
+            obj = objects.get(name)
+            if not obj or obj.get("type") != "Scene3D::Model3DObject":
+                continue
+            # O setZ pertence ao mesmo bloco de criação; limitar a busca evita capturar outro evento.
+            tail = source[call.end():call.end()+1800]
+            zm = re.search(re.escape(array_name) + r'Objects\\d+\\[i\\]\\.getBehavior\\("Object3D"\\)\\.setZ\\((-?[0-9.]+)\\)', tail)
+            z = float(zm.group(1)) if zm else 0.0
+            created.append({"name": name, "x": x, "y": y, "z": z})
+    # Deduplica cópias idênticas sem apagar instâncias repetidas em posições diferentes.
+    unique, seen = [], set()
+    for inst in created:
+        key = (inst["name"], inst["x"], inst["y"], inst["z"])
+        if key not in seen:
+            seen.add(key)
+            unique.append(inst)
+    return unique
+
 def main():
     data, res = resources()
     out.mkdir(parents=True, exist_ok=True)
@@ -387,6 +424,10 @@ def main():
 
     for l in data["layouts"]:
         instances = layout_instances(l)
+        if l["name"] == "luna_end":
+            dynamic_instances = runtime_script_instances(src, l, {**globs, **{o["name"]: o for o in l["objects"]}})
+            print("  INSTANCIAS DINAMICAS:", len(dynamic_instances))
+            instances += dynamic_instances
         if l["name"] in ("luna_end", "Only Up", "Only Up Chained"):
             print("  DIAGNOSTICO LAYOUT:", l["name"], "keys=", sorted(l.keys()))
             print("  DIAGNOSTICO LAYERS:", [(v.get("name"), sorted(v.keys()), len(v.get("instances", []))) for v in l.get("layers", [])])
