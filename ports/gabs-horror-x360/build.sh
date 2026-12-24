@@ -21,4 +21,26 @@ for chart in out/GabsHorror360/data/*.chr; do
     build/host_test "$chart"
 done
 python3 tools/convert_scenes.py "$1" out/GabsHorror360/data
+# Localiza a logica original que instancia os objetos 3D ausentes do layout luna_end.
+python3 - "$1" <<'PY'
+import pathlib, re, sys
+root = pathlib.Path(sys.argv[1])
+terms = ("EndRoom0BasePiso", "EndCeuEstrelas", "EndRoom1BasePiso", "EndItem", "luna_end")
+shown = 0
+for path in root.rglob("*.js"):
+    try:
+        source = path.read_text(encoding="utf-8", errors="ignore")
+    except OSError:
+        continue
+    for term in terms:
+        matches = list(re.finditer(re.escape(term), source, re.I))
+        for match in matches[:8]:
+            start, end = max(0, match.start()-260), min(len(source), match.end()+420)
+            print(f"RUNTIME SOURCE {path.name} [{term}]: {source[start:end]!r}")
+            shown += 1
+            if shown >= 80:
+                raise SystemExit
+if not shown:
+    print("RUNTIME SOURCE: nenhum script JS referencia os objetos de luna_end")
+PY
 python3 tools/convert_3d.py "$1" out/GabsHorror360/data
