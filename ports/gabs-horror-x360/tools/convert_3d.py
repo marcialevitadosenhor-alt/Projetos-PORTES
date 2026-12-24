@@ -323,7 +323,8 @@ def main():
         objs = {**globs, **{o["name"]: o for o in l["objects"]}}
         three = [(objs[i["name"]], i) for i in l["instances"]
                  if objs.get(i["name"], {}).get("type") in ("Scene3D::Model3DObject", "Scene3D::Cube3DObject")]
-        if not any("Model" in o["type"] for o, _ in three): continue
+        # Cube3D-only layouts tambem sao fases 3D validas (nao descartar por falta de Model3D).
+        if not three: continue
         scene = Scene(256 if len(three) > 50 else 512)
         for o, inst in three:
             c = o["content"]
@@ -335,7 +336,9 @@ def main():
                 continue
             try:
                 if o["type"] == "Scene3D::Cube3DObject": place_cube(scene, res, c, inst)
-                elif glb(c["modelResourceName"]): place_model(scene, glb(c["modelResourceName"]), c, inst, 12 if len(three) <= 50 else 1)
+                elif glb(c["modelResourceName"]):
+                    # Cenas grandes mantem amostras de animacao; uma unica pose congelava personagens.
+                    place_model(scene, glb(c["modelResourceName"]), c, inst, 12 if len(three) <= 50 else 6)
             except (KeyError, ValueError, OSError) as e:
                 print("  objeto ignorado", o["name"], repr(e))
         # fases sem malha de colisao propria: o que aparece parado vira chao e parede
