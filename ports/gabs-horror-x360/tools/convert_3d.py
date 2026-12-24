@@ -367,9 +367,9 @@ def runtime_script_instances(root, layout, objects):
         except (OSError, UnicodeError):
             continue
         maps = {}
-        for m in re.finditer(r'(gdjs\\.[A-Za-z0-9_$]+\\.mapOf[A-Za-z0-9_$]+)\\s*=\\s*Hashtable\\.newFrom\\(\\{\\s*"([^"]+)"\\s*:\\s*gdjs\\.[A-Za-z0-9_$]+\\.(GDA[A-Za-z0-9_$]+)Objects\\d+', source):
+        for m in re.finditer(r'(gdjs\.[A-Za-z0-9_$]+\.mapOf[A-Za-z0-9_$]+)\s*=\s*Hashtable\.newFrom\(\{\s*"([^"]+)"\s*:\s*gdjs\.[A-Za-z0-9_$]+\.(GDA[A-Za-z0-9_$]+)Objects\d+', source):
             maps[m.group(1)] = (m.group(2), m.group(3))
-        for call in re.finditer(r'gdjs\\.evtTools\\.object\\.createObjectOnScene\\(runtimeScene,\\s*(gdjs\\.[A-Za-z0-9_$]+\\.mapOf[A-Za-z0-9_$]+),\\s*(-?[0-9.]+),\\s*(-?[0-9.]+),\\s*"[^"]*"\\)', source):
+        for call in re.finditer(r'gdjs\.evtTools\.object\.createObjectOnScene\(runtimeScene,\s*(gdjs\.[A-Za-z0-9_$]+\.mapOf[A-Za-z0-9_$]+),\s*(-?[0-9.]+),\s*(-?[0-9.]+),\s*"[^"]*"\)', source):
             map_name, x, y = call.group(1), float(call.group(2)), float(call.group(3))
             info = maps.get(map_name)
             if not info:
@@ -380,7 +380,7 @@ def runtime_script_instances(root, layout, objects):
                 continue
             # O setZ pertence ao mesmo bloco de criação; limitar a busca evita capturar outro evento.
             tail = source[call.end():call.end()+1800]
-            zm = re.search(re.escape(array_name) + r'Objects\\d+\\[i\\]\\.getBehavior\\("Object3D"\\)\\.setZ\\((-?[0-9.]+)\\)', tail)
+            zm = re.search(re.escape(array_name) + r'Objects\d+\[i\]\.getBehavior\("Object3D"\)\.setZ\((-?[0-9.]+)\)', tail)
             z = float(zm.group(1)) if zm else 0.0
             created.append({"name": name, "x": x, "y": y, "z": z})
     # Deduplica cópias idênticas sem apagar instâncias repetidas em posições diferentes.
