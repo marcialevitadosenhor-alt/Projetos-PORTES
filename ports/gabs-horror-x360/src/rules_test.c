@@ -29,6 +29,11 @@ int main(void)
 	assert(near(p.health, 0.2f));
 	p = tap(NOTE_NORMAL, 0, 1.0f, 2.0f);
 	assert(p.hits == 1 && p.score == 350 && near(p.health, 0.54f));
+	// Inicializacao real da musica deve aplicar os multiplicadores do evento normal.
+	play_init_song(&p, 1);
+	assert(p.termination && near(p.loss_multiplier, 2.175f) && near(p.gain_multiplier, 1.085f));
+	play_init_song(&p, 0);
+	assert(!p.termination && near(p.loss_multiplier, 1.0f) && near(p.gain_multiplier, 1.0f));
 	// Valores registrados no evento normal de Termination em code12.js.
 	p = tap(NOTE_HURT, 0, 2.175f, 1.085f);
 	assert(near(p.health, 0.17375f));
