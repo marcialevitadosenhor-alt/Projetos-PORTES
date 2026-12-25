@@ -8,7 +8,7 @@
 #include "xsdk/texture.h"
 
 typedef struct { int tex, frames, verts; float fps; volatile uint32_t *pos, *attr; float lo[3], hi[3]; } Chunk;
-typedef struct { float x, y, z, yaw, pitch, near, far; } WorldCamera;
+typedef struct { float x, y, z, yaw, pitch, near, far, extent; } WorldCamera;
 static XsdkShader world_vs, world_ps;
 static int world_vs_loaded, world_ps_loaded;
 static XsdkDepthStencilState world_depth;
@@ -233,15 +233,15 @@ static void world_camera_matrix(float *m, const WorldCamera *camera)
 
 /* Atualiza a camera e o deslocamento do jogador sem ler controles nem
  * apresentar quadros. Pode ser chamado pelo loop principal da aplicacao. */
-static void world_update_camera(float *x, float *y, float *z, float *yaw, float *pitch,
-	float ext, const float *tri, float eye, int *walk, unsigned *buttons, const INPUT_STATE *in)
+static void world_update_camera(WorldCamera *camera, const float *tri, float eye,
+	int *walk, unsigned *buttons, const INPUT_STATE *in)
 {
-	*yaw -= 0.045f * axis(in->gamepad.thumb_rx);
-	*pitch += 0.035f * axis(in->gamepad.thumb_ry);
-	*pitch = *pitch > 1.5f ? 1.5f : *pitch < -1.5f ? -1.5f : *pitch;
-	const float speed = ext / 180 * (in->gamepad.buttons & INPUT_GAMEPAD_A ? 4 : 1);
+	camera->yaw -= 0.045f * axis(in->gamepad.thumb_rx);
+	camera->pitch += 0.035f * axis(in->gamepad.thumb_ry);
+	camera->pitch = camera->pitch > 1.5f ? 1.5f : camera->pitch < -1.5f ? -1.5f : camera->pitch;
+	const float speed = camera->extent / 180 * (in->gamepad.buttons & INPUT_GAMEPAD_A ? 4 : 1);
 	const float side = speed * axis(in->gamepad.thumb_lx), ahead = speed * axis(in->gamepad.thumb_ly);
-	const float sy = sinf(*yaw), cy = cosf(*yaw), sp = sinf(*pitch), cp = cosf(*pitch);
+	const float sy = sinf(camera->yaw), cy = cosf(camera->yaw), sp = sinf(camera->pitch), cp = cosf(camera->pitch);
 	if (in->gamepad.buttons & ~*buttons & INPUT_GAMEPAD_Y && tri) *walk ^= 1;
 	*buttons = in->gamepad.buttons;
 	if (*walk) {
@@ -251,21 +251,19 @@ static void world_update_camera(float *x, float *y, float *z, float *yaw, float 
 			float d[3] = { 0 };
 			d[k] = move[k] > 0 ? 1 : -1;
 			const float step = fabsf(move[k]);
-			const float o[3] = { *x, *y - eye * 0.45f, *z };
-			if (ray(tri, o, d, step + eye * 0.25f) >= step + eye * 0.25f) k ? (*z += move[k]) : (*x += move[k]);
+			const float o[3] = { camera->x, camera->y - eye * 0.45f, camera->z };
+			if (ray(tri, o, d, step + eye * 0.25f) >= step + eye * 0.25f) k ? (camera->z += move[k]) : (camera->x += move[k]);
 		}
-		const float o[3] = { *x, *y, *z }, down[3] = { 0, -1, 0 };
+		const float o[3] = { camera->x, camera->y, camera->z }, down[3] = { 0, -1, 0 };
 		const float floor = ray(tri, o, down, eye * 6);
-		if (floor < eye * 6) *y += floor < eye ? eye - floor : -(floor - eye > 12 ? 12 : floor - eye);
+		if (floor < eye * 6) camera->y += floor < eye ? eye - floor : -(floor - eye > 12 ? 12 : floor - eye);
 	} else {
-		*x += side * cy - ahead * sy * cp;
-		*z += -side * sy - ahead * cy * cp;
-		*y += ahead * sp + speed * (in->gamepad.right_trigger - in->gamepad.left_trigger) / 255.0f;
+		camera->x += side * cy - ahead * sy * cp;
+		camera->z += -side * sy - ahead * cy * cp;
+		camera->y += ahead * sp + speed * (in->gamepad.right_trigger - in->gamepad.left_trigger) / 255.0f;
 	}
 }
 
-/* Libera a propriedade completa de uma cena 3D. Centralizar a limpeza evita
- * que caminhos de falha parcial deixem buffers da GPU ou a grade de colisao vivos. */
 static void world_release_scene(Chunk *chunks, uint32_t nchunks, XsdkTexture *tex,
 	uint32_t ntex, float *tri, FILE *f)
 {
@@ -343,6 +341,7 @@ static const char *explore(const char *dir, const char *file, int gfx, int opt)
 	}
 	WorldCamera camera = { .x = head.cam[0], .y = head.cam[1], .z = head.cam[2], .yaw = head.cam[3], .pitch = head.cam[4] };
 	const float ext = head.cam[5];
+	camera.extent = ext;
 	camera.near = ext / 300 > 8 ? 8 : ext / 300;
 	camera.far = ext * 4;
 	const float limit = opt == 3 ? 2500 : opt == 2 ? 4500 : 1e30f; // distancia de desenho
@@ -372,7 +371,7 @@ static const char *explore(const char *dir, const char *file, int gfx, int opt)
 		INPUT_STATE in = { 0 };
 		XamInputGetState(0, 0, &in);
 		if (in.gamepad.buttons & INPUT_GAMEPAD_BACK) break;
-		world_update_camera(&camera.x, &camera.y, &camera.z, &camera.yaw, &camera.pitch, ext, tri, eye, &walk, &buttons, &in);
+		world_update_camera(&camera, tri, eye, &walk, &buttons, &in);
 		float m[16];
 		world_camera_matrix(m, &camera);
 		if (!NT_SUCCESS(xsdk_present_begin(&address, 5000))) break;
