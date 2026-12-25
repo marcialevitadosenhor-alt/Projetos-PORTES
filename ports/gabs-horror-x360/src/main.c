@@ -147,7 +147,7 @@ static const char *play(const Song *s)
 {
 	char path[128];
 	int count = 0;
-	snprintf(path, sizeof path, DIR "%s.chr", s->name);
+	snprintf(path, sizeof path, DIR "%s.chr", s->chart[0] ? s->chart : s->name);
 	Note *n = load_chart(path, &count);
 	snprintf(path, sizeof path, DIR "%s.wav", s->audio);
 	if (!n || !adpcm_open(&song, path)) { free(n); return "Falha ao carregar musica"; }
