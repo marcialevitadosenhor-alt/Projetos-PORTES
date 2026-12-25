@@ -384,10 +384,8 @@ static void draw_title_menu(uint32_t *c, const Assets *a, int ms, int selected, 
     blend(c, 0, 0, W, H, 0xFF080000, 95);
     blend(c, 0, 0, 470, H, 0xFF000000, 145);
     rect(c, 26, 28, 422, 5, 0xFFB81018);
-    text(c, a, 42, 46, 0xFFFFFFFF, "SONIC");
-    big_text(c, a, 82, 0xFFFF2424, 4, "EXE");
-    big_text(c, a, 184, 0xFFFFFFFF, 1, "GABS HORROR 3D");
-    text(c, a, 44, 232, 0xFFFF5050, "VERSAO FINAL");
+    big_text(c, a, 92, 0xFFFF3038, 3, "GABS HORROR 3D");
+    big_text(c, a, 210, 0xFFE8DADA, 1, "SOBREVIVA AO PESADELO");
     if (page == 0) {
         static const char *const options[4] = { "JOGAR", "OPCOES", "CREDITOS", "SAIR" };
         for (int i = 0; i < 4; i++) {
