@@ -39,7 +39,7 @@ Original: GDevelop (JavaScript, PixiJS/Three.js) em Electron. Nao ha codigo nati
 ## Estado da ultima conversao (24/12/2026)
 - `luna_end`: parser encontrou 71 chamadas de criacao e deduplicou 63 instancias 3D unicas criadas por eventos JavaScript, incluindo-as na exportacao; auditoria da cena exportada: 64 objetos 3D, 167148 vertices visiveis e 97 malhas de colisao. A auditoria `worlds_audit.txt` agora contabiliza tambem essas instancias dinamicas.
 - `Banban`: 501 objetos 3D, 2532780 vertices visiveis e 731 malhas de colisao na conversao atual.
-- Compilacao GitHub Actions concluida e artefato `GabsHorror360` gerado (aprox. 335 MiB). Sucesso de compilacao nao equivale a teste no Xbox 360.
+- Compilacao GitHub Actions concluida e artefato `GabsHorror360` gerado. Sucesso de compilacao nao equivale a teste no Xbox 360.
 
 ## Esquiva QT — base de temporizacao (24/12/2026)
 - `rhythm.h` representa os tempos originais em milissegundos: janela de 222 ms e recarga adicional de 102 ms; a janela usa o relogio da musica e a cobertura do impacto respeita `Due <= DodgeUntil`.
@@ -63,12 +63,12 @@ Original: GDevelop (JavaScript, PixiJS/Three.js) em Electron. Nao ha codigo nati
 - Logica das cenas 3D (eventos, objetos em tempo de execucao, luzes, sprites 3D).
 - Efeitos visuais de Muddle: nao investigados.
 
-## Menu de terror — revisao atual (24/12/2026)
-- Tela inicial com identidade Sonic.EXE, titulo Gabs Horror 3D, fundo de video com zoom pulsante, olhos iluminados, falhas CRT e scanlines.
+## Menu de terror — revisao atual (25/12/2026)
+- Tela inicial com identidade Gabs Horror 3D, titulo vermelho e subtitulo `SOBREVIVA AO PESADELO`; menu com JOGAR, OPCOES, CREDITOS e SAIR. O fundo de video, olhos iluminados, falhas CRT e scanlines dependem dos recursos visuais disponiveis no pacote.
 - Opcoes navegaveis no controle: JOGAR, OPCOES, CREDITOS e SAIR; paginas de opcoes e creditos; credito dedicado a Sr. Caos Coringa e CarlosDelop.
 - Sons sintetizados de navegacao (660 Hz) e confirmacao (880 Hz), com espera pela reproducao antes de fechar o audio.
 - O menu usa o video de fundo ja convertido em `data/menu.vid`; a fotografia enviada como referencia ainda nao foi incorporada.
-- GitHub Actions no commit `991d87a8` concluiu com sucesso e publicou o artefato `GabsHorror360` (351.393.555 bytes). Isso confirma compilacao automatica, nao teste fisico no Xbox 360.
+- O menu foi atualizado no commit `7e27b843` para remover a identidade Sonic.EXE. A compilacao e a validacao estrutural do pacote passaram no GitHub Actions (run 205); isso nao confirma teste fisico no Xbox 360.
 
 ## Estado
 - `main.c`: lista de 32 musicas, audio, notas, pontos, vida, pausa. **Ainda nao testado em console.**
