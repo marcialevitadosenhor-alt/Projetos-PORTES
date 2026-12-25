@@ -412,14 +412,21 @@ static void draw_selection_menu(uint32_t *c, const Assets *a, int worlds, int se
         else if (!worlds)
             text(c, a, 78, 350, 0xFFB8B0B8, "PREVIA VISUAL INDISPONIVEL  /  CENARIO PADRAO");
     } else big_text(c, a, 220, 0xFFFFFFFF, 2, "NENHUMA FASE");
+    /* Movimento continuo e leve: carrossel flutua e o destaque respira. */
+    const int phase = ms % 1200;
+    const int pulse = phase < 600 ? phase : 1200 - phase;
+    const int breathe = pulse * 3 / 100; /* 0..18 */
     for (int slot = -1; slot <= 1; ++slot) {
         const int idx = count ? (sel + slot + count) % count : -1;
-        const int x = 270 + (slot + 1) * 252;
-        const int y = slot == 0 ? 520 : 542;
-        const int w = slot == 0 ? 238 : 218, h = slot == 0 ? 132 : 108;
+        const int drift = ((ms / 8 + (slot + 1) * 37) % 18) - 9;
+        const int x = 270 + (slot + 1) * 252 + (slot == 0 ? 0 : drift);
+        const int y = (slot == 0 ? 520 : 542) + (slot == 0 ? -breathe / 6 : drift / 3);
+        const int w = slot == 0 ? 238 + breathe / 9 : 218, h = slot == 0 ? 132 + breathe / 9 : 108;
         if (idx < 0) continue;
         const int mod = !worlds && !strncmp(a->songs[idx].audio, "fnf-", 4);
-        rect(c, x - 5, y - 5, w + 10, h + 10, slot == 0 ? (mod ? 0xFFFF70D0 : 0xFFFF4048) : 0xFF62535F);
+        rect(c, x - 5 - (slot == 0 ? breathe / 9 : 0), y - 5 - (slot == 0 ? breathe / 9 : 0),
+             w + 10 + (slot == 0 ? breathe / 4 : 0), h + 10 + (slot == 0 ? breathe / 4 : 0),
+             slot == 0 ? (mod ? 0xFFFF70D0 : 0xFFFF4048) : 0xFF62535F);
         rect(c, x, y, w, h, slot == 0 ? 0xFF25121B : 0xFF100C14);
         if (slot == 0) rect(c, x + 8, y + 8, 5, h - 16, mod ? 0xFFFF70D0 : 0xFFFF4048);
         char label[28];
@@ -427,6 +434,10 @@ static void draw_selection_menu(uint32_t *c, const Assets *a, int worlds, int se
         text(c, a, x + 18, y + h / 2 - 12, slot == 0 ? 0xFFFFFFFF : 0xFFB7AAB7, label);
         if (slot == 0) text(c, a, x + 18, y + h - 26, mod ? 0xFFFF91D8 : 0xFFFF7378, "SELECIONADA");
     }
+    /* Reflexo animado no palco, sem alocar memoria nem pesar o Xbox 360. */
+    const int sweep = (ms / 7) % (W + 240) - 120;
+    blend(c, sweep, 0, 3, 470, 0xFFFF6870, 72);
+    blend(c, sweep + 5, 0, 1, 470, 0xFFFFD0D0, 95);
     text(c, a, 70, 690, 0xFFE4DCE4, "D-PAD: NAVEGAR   LB/RB: PAGINA   A: JOGAR   B: BIBLIOTECA   Y: CENARIOS");
     if (message && *message) text(c, a, 850, 42, 0xFFFFD060, message);
     char settings[64];
