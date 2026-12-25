@@ -26,12 +26,11 @@ python3 tools/convert_ui.py "$1" out/GabsHorror360/data
 python3 tools/convert_songs.py "$1" out/GabsHorror360/data
 # Unico mod FNF habilitado: Vs Fanon Chara V3.
 if [ -n "${GABS_FNF_CHARA_ZIP:-}" ]; then
-    python3 tools/import_fnf_mods.py --chara "$GABS_FNF_CHARA_ZIP" --out out/GabsHorror360/data
-    if [ -s out/GabsHorror360/data/mods_songs.txt ]; then
-        cat out/GabsHorror360/data/mods_songs.txt >> out/GabsHorror360/data/songs.txt
-    fi
+    FNF_MOD_DIR="out/GabsHorror360/mods/fnf/active/vs-fanon-chara-v3"
+    mkdir -p "$FNF_MOD_DIR"
+    python3 tools/import_fnf_mods.py --chara "$GABS_FNF_CHARA_ZIP" --out "$FNF_MOD_DIR"
     cc -O2 -Wall -Wextra -Werror src/host_test.c -o build/host_test
-    for chart in out/GabsHorror360/data/fnf-*.chr; do
+    for chart in "$FNF_MOD_DIR"/*.chr; do
         [ -f "$chart" ] || continue
         build/host_test "$chart" || {
             status=$?
