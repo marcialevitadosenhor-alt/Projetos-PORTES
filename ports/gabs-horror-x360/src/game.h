@@ -4,6 +4,7 @@
 #include <string.h>
 #include "rhythm.h"
 #include "library.h"
+#include "world_name.h"
 #define W 1280
 #define H 720
 typedef struct { int w, h; uint32_t *px; } Image;
@@ -16,15 +17,6 @@ typedef struct { Image bg, stage, note[4], rec[4], glow[4], special[4][4], font;
 
 static uint32_t be32(const uint8_t *b) { return (uint32_t)b[0] << 24 | b[1] << 16 | b[2] << 8 | b[3]; }
 static char load_missing[64]; // ultimo arquivo que nao abriu ou veio cortado
-// Arquivos SCN1 sao nomes simples, nunca caminhos fornecidos pelo manifesto.
-static int safe_world_filename(const char *s)
-{
-	if (!s || !*s || strlen(s) > 15 || !strcmp(s, ".") || !strcmp(s, "..")) return 0;
-	for (; *s; ++s)
-		if (!( (*s >= 'a' && *s <= 'z') || (*s >= 'A' && *s <= 'Z') ||
-		       (*s >= '0' && *s <= '9') || *s == '-' || *s == '_' )) return 0;
-	return 1;
-}
 static int load_image(Image *im, const char *dir, const char *name)
 {
 	snprintf(load_missing, sizeof load_missing, "%s", name);
@@ -83,8 +75,12 @@ static int load_assets(Assets *a, const char *dir)
 	fclose(f);
 	snprintf(line, sizeof line, "%sworlds.txt", dir);
 	f = fopen(line, "rb");
-	while (f && a->nworlds < 64 && fgets(line, sizeof line, f))
-		if (sscanf(line, "%47[^|]|%15[^\r\n]", a->worlds[a->nworlds].name, a->worlds[a->nworlds].file) == 2) a->nworlds++;
+	while (f && a->nworlds < 64 && fgets(line, sizeof line, f)) {
+		World candidate = { 0 };
+		if (sscanf(line, "%47[^|]|%15[^\\r\\n]", candidate.name, candidate.file) == 2 &&
+		    candidate.name[0] && safe_world_filename(candidate.file))
+			a->worlds[a->nworlds++] = candidate;
+	}
 	if (f) fclose(f);
 	// fundo animado do menu inteiro na RAM (opcional)
 	snprintf(line, sizeof line, "%smenu.vid", dir);

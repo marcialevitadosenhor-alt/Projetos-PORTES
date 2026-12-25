@@ -2,6 +2,7 @@
 #include <assert.h>
 #include <stdio.h>
 #include "rhythm.h"
+#include "world_name.h"
 static int near(float a, float b) { return a - b < 0.0001f && b - a < 0.0001f; }
 static Play tap(int kind, int termination, float loss, float gain)
 {
@@ -15,6 +16,13 @@ static Play tap(int kind, int termination, float loss, float gain)
 }
 int main(void)
 {
+	assert(safe_world_filename("w0.scn"));
+	assert(safe_world_filename("12345678901.scn"));
+	assert(!safe_world_filename("../w0.scn"));
+	assert(!safe_world_filename("w0/../x.scn"));
+	assert(!safe_world_filename("abcdefghijkl.scn"));
+	assert(!safe_world_filename("w0"));
+	assert(!safe_world_filename(".scn"));
 	const struct { int kind, termination; float damage; } trap[] = {
 		{ NOTE_HURT, 0, 0.15f }, { NOTE_HURT, 1, 0.024f }, { NOTE_SUICIDE, 0, 0.0275f }, { NOTE_MUDDLE, 0, 0.035f } };
 	for (int i = 0; i < 4; i++) {

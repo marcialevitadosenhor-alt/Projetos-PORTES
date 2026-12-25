@@ -4,7 +4,7 @@ Original: GDevelop (JavaScript, PixiJS/Three.js) em Electron. Nao ha codigo nati
 
 ## Manifestos de musicas e fases 3D
 - O quinto campo opcional de cada linha de `songs.txt` associa explicitamente a musica a um arquivo SCN1, por exemplo `Nome|audio|0|chart|w12.scn`. Os formatos antigos de tres e quatro campos continuam aceitos.
-- O campo de fase e o catalogo `worlds.txt` aceitam apenas nomes simples de arquivo com letras, numeros, hífen e sublinhado (ate 15 caracteres); caminhos, barras e sequencias de diretorio sao rejeitados antes de abrir arquivos.
+- O campo de fase e o catalogo `worlds.txt` aceitam apenas nomes simples terminados em `.scn`, com letras, numeros, hifen e sublinhado no nome (ate 15 caracteres no total); caminhos, barras e sequencias de diretorio sao rejeitados antes de abrir arquivos.
 - A associacao e apenas metadado neste momento: a fase 3D ainda nao esta composta com a partida musical.
 
 ## Destaque visual dos mods Friday Night Funkin'

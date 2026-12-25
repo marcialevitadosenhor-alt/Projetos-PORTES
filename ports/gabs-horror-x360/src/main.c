@@ -109,11 +109,11 @@ static void load_folder_mods(void)
                 int fields = sscanf(line, "%47[^|]|%31[^|]|%d|%47[^|]|%16[^\r\n]",
                                     candidate.name, candidate.audio, &candidate.scene, candidate.chart, world_file);
                 if (fields < 3 || candidate.scene < -1 || candidate.scene > 999 ||
-                    !safe_mod_component(candidate.audio) || (fields == 5 && strlen(world_file) > 15)) continue;
+                    !safe_mod_component(candidate.audio) || (fields == 5 && !safe_world_filename(world_file))) continue;
                 if (fields < 4) snprintf(candidate.chart, sizeof candidate.chart, "%s", candidate.name);
                 if (fields == 5) snprintf(candidate.world_file, sizeof candidate.world_file, "%s", world_file);
                 if (!safe_mod_component(candidate.chart) ||
-                    (candidate.world_file[0] && !safe_mod_component(candidate.world_file)) ||
+                    (candidate.world_file[0] && !safe_world_filename(candidate.world_file)) ||
                     !candidate.name[0]) continue;
                 int duplicate = 0;
                 for (int i = 0; i < assets.count; ++i)
