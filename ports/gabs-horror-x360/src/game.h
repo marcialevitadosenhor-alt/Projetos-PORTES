@@ -156,7 +156,7 @@ static Note *load_chart(const char *path, int *count)
 	int c = be32(h + 4);
 	if (c < 1 || c > 20000 || !(n = calloc(c, sizeof *n))) goto end;
 	for (int i = 0; i < c; i++) {
-		if (fread(h, 1, 12, f) != 12 || h[6] > 3 || h[7] > NOTE_GF_SING || h[8] > 1) {
+		if (fread(h, 1, 12, f) != 12 || h[6] > 3 || h[7] > NOTE_NO_ANIM || h[8] > 1) {
 			free(n); n = 0; goto end;
 		}
 		n[i] = (Note){ be32(h), h[4] << 8 | h[5], h[6], h[7], h[8], 0 };
