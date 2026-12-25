@@ -41,10 +41,3 @@ jobs:
           path: |
             ports/gabs-horror-x360/out/GabsHorror360
             ports/gabs-horror-x360/out/QT_SOURCE_AUDIT.md
-      - env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          cd ports/gabs-horror-x360/out
-          zip -qr /tmp/GabsHorror360.zip GabsHorror360
-          gh release create "gabs-x360-$GITHUB_RUN_NUMBER" /tmp/GabsHorror360.zip --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
-            --title "Gabs Horror 360 (teste $GITHUB_RUN_NUMBER)" --notes "Nao testado em console."
