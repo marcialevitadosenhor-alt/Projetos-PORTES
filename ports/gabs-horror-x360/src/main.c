@@ -312,7 +312,9 @@ static const char *play(const Song *s)
 		xsdk_audio_stats(&stats);
 		// quadros tocados de 256 amostras a 48 kHz = 16/3 ms cada
 		const int now = (int)((uint64_t)stats.played * 16 / 3) - cfg.offset;
-		const unsigned b = pad(), hit = b & ~old;
+		INPUT_STATE camera_input = { 0 };
+		XamInputGetState(0, 0, &camera_input);
+		const unsigned b = camera_input.gamepad.buttons, hit = b & ~old;
 		old = b;
 		if (hit & INPUT_GAMEPAD_BACK) break;
 		if (hit & INPUT_GAMEPAD_START) { paused = !paused; choice = 0; }
@@ -355,6 +357,11 @@ static const char *play(const Song *s)
 					sing(&scene, 1, note->lane, now, note->len);
 				}
 			}
+		}
+		if (world_loaded && !paused) {
+			/* Analógicos e gatilhos controlam a câmera; botões ficam fora para não roubar notas. */
+			camera_input.gamepad.buttons = 0;
+			world_runtime_update(&world, &camera_input);
 		}
 		if (world_loaded)
 			draw_play_overlay(canvas, &assets, n, count, &p, now, held, !paused && now < rating_until ? rating : "", &scene, cfg.player_only);
