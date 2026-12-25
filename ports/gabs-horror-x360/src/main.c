@@ -149,14 +149,28 @@ static void library_init(void) {
     library_rebuild_assets();
 }
 static void library_restore_all(void) {
-    for (int i = 0; i < all_song_count; ++i) library_entries[i].hidden = 0;
-    library_save(library_entries, all_song_count, LIBRARY_FILE);
+    int previous[64];
+    for (int i = 0; i < all_song_count; ++i) {
+        previous[i] = library_entries[i].hidden;
+        library_entries[i].hidden = 0;
+    }
+    if (!library_save(library_entries, all_song_count, LIBRARY_FILE)) {
+        for (int i = 0; i < all_song_count; ++i) library_entries[i].hidden = previous[i];
+        xsdk_log_write("falha ao salvar restauracao da biblioteca");
+    } else {
+        menu_preview_index = -2;
+    }
     library_rebuild_assets();
 }
 static void library_toggle_selected(void) {
     if (library_selected < 0 || library_selected >= all_song_count) return;
     library_toggle(library_entries, all_song_count, library_selected);
-    library_save(library_entries, all_song_count, LIBRARY_FILE);
+    if (!library_save(library_entries, all_song_count, LIBRARY_FILE)) {
+        library_toggle(library_entries, all_song_count, library_selected);
+        xsdk_log_write("falha ao salvar alteracao da biblioteca");
+    } else {
+        menu_preview_index = -2;
+    }
     library_rebuild_assets();
 }
 static void load_config(void)
@@ -485,13 +499,14 @@ int main(void)
 	load_records();
 	unsigned old = 0;
 	const char *message = 0;
+title_menu:
 	// Menu principal animado; selecao e confirmacao no controle Xbox.
 	for (;;) {
 		const unsigned b = pad(), hit = b & ~old;
 		old = b;
 		if (hit & INPUT_GAMEPAD_DPAD_UP) { title_sel = (title_sel + 3) % 4; ui_move_sound(); }
 		if (hit & INPUT_GAMEPAD_DPAD_DOWN) { title_sel = (title_sel + 1) % 4; ui_move_sound(); }
-		if (hit & INPUT_GAMEPAD_BACK) break;
+		if (hit & (INPUT_GAMEPAD_BACK | INPUT_GAMEPAD_B)) goto shutdown;
 		if (hit & INPUT_GAMEPAD_A) {
 			ui_confirm_sound();
 			if (title_sel == 0) break;
@@ -535,7 +550,7 @@ int main(void)
 		held_frames = b & (INPUT_GAMEPAD_DPAD_UP | INPUT_GAMEPAD_DPAD_DOWN) ? held_frames + 1 : 0;
 		if (held_frames > 14 && held_frames % 3 == 0) hit |= b & (INPUT_GAMEPAD_DPAD_UP | INPUT_GAMEPAD_DPAD_DOWN);
 		const int count = mode ? assets.nworlds : assets.count;
-		if (hit & INPUT_GAMEPAD_BACK) { title_page = 0; continue; }
+		if (hit & INPUT_GAMEPAD_BACK) { title_page = 0; goto title_menu; }
 		if (hit & INPUT_GAMEPAD_Y && assets.nworlds && world_ready) { mode ^= 1; message = 0; continue; }
 		if (hit & INPUT_GAMEPAD_Y && assets.nworlds && !world_ready) message = "3D indisponivel: falha ao iniciar shaders";
 		const Config before = cfg;
