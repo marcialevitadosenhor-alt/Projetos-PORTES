@@ -9,8 +9,22 @@
 
 typedef struct { int tex, frames, verts; float fps; volatile uint32_t *pos, *attr; float lo[3], hi[3]; } Chunk;
 static XsdkShader world_vs, world_ps;
+static int world_vs_loaded, world_ps_loaded;
 static XsdkDepthStencilState world_depth;
 static XsdkSamplerState world_sampler[3]; // alto, ultra, extremo
+
+static void world_shutdown(void)
+{
+	/* A inicializacao pode falhar depois de carregar apenas um dos shaders. */
+	if (world_ps_loaded) {
+		xsdk_shader_free(&world_ps);
+		world_ps_loaded = 0;
+	}
+	if (world_vs_loaded) {
+		xsdk_shader_free(&world_vs);
+		world_vs_loaded = 0;
+	}
+}
 
 static int world_init(void)
 {
@@ -19,10 +33,14 @@ static int world_init(void)
 		{ .usage = XSDK_USAGE_COLOR, .format = XSDK_VERTEX_UBYTE4N, .stream = 1, .offset_bytes = 8 },
 		{ .usage = XSDK_USAGE_TEXCOORD, .format = XSDK_VERTEX_FLOAT2, .stream = 1 },
 	};
-	if (!NT_SUCCESS(xsdk_shader_load(&world_vs, world_vert.container, world_vert.container_bytes))
-		|| !NT_SUCCESS(xsdk_shader_load(&world_ps, world_frag.container, world_frag.container_bytes))
-		|| !NT_SUCCESS(xsdk_shader_set_vertex_layout(&world_vs, layout, 3, (const uint32_t[]){ 12, 12 })))
-		return 0;
+	NTSTATUS status = xsdk_shader_load(&world_vs, world_vert.container, world_vert.container_bytes);
+	if (!NT_SUCCESS(status)) goto fail;
+	world_vs_loaded = 1;
+	status = xsdk_shader_load(&world_ps, world_frag.container, world_frag.container_bytes);
+	if (!NT_SUCCESS(status)) goto fail;
+	world_ps_loaded = 1;
+	status = xsdk_shader_set_vertex_layout(&world_vs, layout, 3, (const uint32_t[]){ 12, 12 });
+	if (!NT_SUCCESS(status)) goto fail;
 	const XsdkDepthStencil depth = { .depth_test = true, .depth_write = true, .depth_compare = XSDK_COMPARE_LESS_EQUAL };
 	xsdk_gpu_depth_stencil_state(&world_depth, &depth);
 	for (int q = 0; q < 3; q++) {
@@ -32,6 +50,9 @@ static int world_init(void)
 		xsdk_texture_sampler_state(&world_sampler[q], &sampler);
 	}
 	return 1;
+fail:
+	world_shutdown();
+	return 0;
 }
 
 // Le words 32-bit (ja big-endian) do arquivo direto para memoria da GPU.
