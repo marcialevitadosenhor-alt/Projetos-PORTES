@@ -12,7 +12,7 @@ A integracao ativa inclui somente **Vs Fanon Chara V3**. Vs Sonic.EXE foi cancel
 - Separa nome exibido e ID do chart, gerando IDs unicos curtos para o catalogo do Xbox.
 - Extrai Inst.ogg e Voices.ogg quando disponivel, mistura as vozes com a instrumental e converte para WAV IMA ADPCM estereo 48 kHz, bloco de 256 bytes, formato lido pelo runtime.
 - Gera `fnf-*.chr`, `fnf-*.wav`, `songs.txt` e `mods_manifest.json` diretamente em `mods/fnf/active/vs-fanon-chara-v3/`.
-- Hurt Note, Suicide, Muddle e Majin sao mapeados para tipos nativos. GF Sing agora e preservado como evento CHR1 e aciona a animacao da GF no runtime. Static, StaticAlt, Alt Anim Note, NOTE_karma, NOTE_hate e mini knife continuam identificados no manifesto para reimplementacao.
+- Hurt Note, Suicide, Muddle e Majin sao mapeados para tipos nativos. GF Sing e preservado como evento CHR1 e aciona a animacao da GF. No Animation/No Anim Note e preservado como evento CHR1 e suprime a animacao de canto do jogador ao acertar a nota. Static, StaticAlt, Alt Anim Note, NOTE_karma, NOTE_hate e mini knife continuam identificados no manifesto para reimplementacao.
 
 ## Validacao local do Fanon Chara
 - 13 charts e 28.192 notas convertidos.
@@ -32,7 +32,7 @@ GABS_FNF_CHARA_ZIP="/caminho/Vs Fanon Chara V3.zip" ./build.sh "/caminho/Game or
 ## Ainda pendente
 - Personagens, spritesheets/XML, cenarios/stages, videos, shaders, cutscenes e eventos customizados ainda nao foram portados.
 - Scripts Lua/HScript nao sao executados; suas mecanicas precisam ser auditadas e reimplementadas em C.
-- GF Sing tem acionamento de animacao da GF implementado; os demais tipos customizados listados no manifesto ainda nao possuem comportamento visual ou gameplay equivalente.
+- GF Sing tem acionamento de animacao da GF implementado. No Animation/No Anim Note impede a animacao de canto do jogador ao acertar a nota. Isso nao reproduz todos os efeitos originais do mod; os demais tipos customizados listados no manifesto ainda nao possuem comportamento equivalente.
 - Musophobia (impossible) precisa de revisao da simulacao de notas densas.
 - Nao houve teste fisico no Xbox 360. Compilacao e simulacao nao substituem esse teste.
 
