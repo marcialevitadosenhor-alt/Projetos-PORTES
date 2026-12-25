@@ -19,10 +19,13 @@ python3 tools/convert_ui.py "$1" out/GabsHorror360/data
 python3 tools/convert_songs.py "$1" out/GabsHorror360/data
 # Mods FNF opcionais: informe os dois ZIPs via variaveis de ambiente.
 if [ -n "${GABS_FNF_SONIC_ZIP:-}" ] || [ -n "${GABS_FNF_CHARA_ZIP:-}" ]; then
-    set -- --out out/GabsHorror360/data
-    [ -z "${GABS_FNF_SONIC_ZIP:-}" ] || set -- "$@" --sonic "$GABS_FNF_SONIC_ZIP"
-    [ -z "${GABS_FNF_CHARA_ZIP:-}" ] || set -- "$@" --chara "$GABS_FNF_CHARA_ZIP"
-    python3 tools/import_fnf_mods.py "$@"
+    if [ -n "${GABS_FNF_SONIC_ZIP:-}" ] && [ -n "${GABS_FNF_CHARA_ZIP:-}" ]; then
+        python3 tools/import_fnf_mods.py --sonic "$GABS_FNF_SONIC_ZIP" --chara "$GABS_FNF_CHARA_ZIP" --out out/GabsHorror360/data
+    elif [ -n "${GABS_FNF_SONIC_ZIP:-}" ]; then
+        python3 tools/import_fnf_mods.py --sonic "$GABS_FNF_SONIC_ZIP" --out out/GabsHorror360/data
+    else
+        python3 tools/import_fnf_mods.py --chara "$GABS_FNF_CHARA_ZIP" --out out/GabsHorror360/data
+    fi
     if [ -s out/GabsHorror360/data/mods_songs.txt ]; then
         cat out/GabsHorror360/data/mods_songs.txt >> out/GabsHorror360/data/songs.txt
     fi
