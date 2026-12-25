@@ -19,6 +19,7 @@ jobs:
           sparse-checkout-cone-mode: false
       - run: cc -Wall -Wextra -Werror ports/gabs-horror-x360/src/rules_test.c -o /tmp/rules && /tmp/rules
       - run: python3 -m py_compile ports/gabs-horror-x360/tools/convert_3d.py ports/gabs-horror-x360/tools/convert_scenes.py ports/gabs-horror-x360/tools/convert_songs.py ports/gabs-horror-x360/tools/audit_qt.py ports/gabs-horror-x360/tools/import_fnf_mods.py
+      - run: python3 -m unittest discover -s ports/gabs-horror-x360/tests -v
       - uses: actions/cache@v4
         id: tc
         with:
