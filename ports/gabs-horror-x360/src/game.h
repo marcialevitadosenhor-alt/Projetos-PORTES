@@ -60,7 +60,7 @@ static int load_assets(Assets *a, const char *dir)
 	if (!f) return 0;
 	while (a->count < 64 && fgets(line, sizeof line, f)) {
 		Song *s = &a->songs[a->count];
-		int fields = sscanf(line, "%47[^|]|%31[^|]|%d|%47[^\\r\\n]", s->name, s->audio, &s->scene, s->chart);
+		int fields = sscanf(line, "%47[^|]|%31[^|]|%d|%47[^\r\n]", s->name, s->audio, &s->scene, s->chart);
 		if (fields >= 3) {
 			if (fields < 4) snprintf(s->chart, sizeof s->chart, "%s", s->name);
 			a->count++;
