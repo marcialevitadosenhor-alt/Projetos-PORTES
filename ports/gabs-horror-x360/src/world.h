@@ -215,6 +215,22 @@ static void world_draw_chunks(const float *m, float x, float y, float z, float l
 	}
 }
 
+/* Matriz de camera independente do loop de input/apresentacao. O mesmo calculo
+ * pode ser chamado pelo explorador ou pelo loop principal da partida. */
+static void world_camera_matrix(float *m, float x, float y, float z,
+	float yaw, float pitch, float near, float far)
+{
+	const float fy = 1.0f / tanf(0.5f), fz = far / (near - far);
+	float projection[16] = { fy * H / W, 0, 0, 0, 0, fy, 0, 0, 0, 0, fz, -1, 0, 0, near * fz, 0 };
+	const float cp = cosf(pitch), sp = sinf(pitch), cy = cosf(yaw), sy = sinf(yaw);
+	const float rx[16] = { 1, 0, 0, 0, 0, cp, -sp, 0, 0, sp, cp, 0, 0, 0, 0, 1 };
+	const float ry[16] = { cy, 0, sy, 0, 0, 1, 0, 0, -sy, 0, cy, 0, 0, 0, 0, 1 };
+	const float translation[16] = { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -x, -y, -z, 1 };
+	mul(m, projection, rx);
+	mul(m, m, ry);
+	mul(m, m, translation);
+}
+
 static const char *explore(const char *dir, const char *file, int gfx, int opt)
 {
 	char path[128];
@@ -326,14 +342,8 @@ static const char *explore(const char *dir, const char *file, int gfx, int opt)
 			z += -side * sy - ahead * cy * cp;
 			y += ahead * sp + speed * (in.gamepad.right_trigger - in.gamepad.left_trigger) / 255.0f;
 		}
-		const float fy = 1.0f / tanf(0.5f), fz = far / (near - far);
-		float m[16] = { fy * H / W, 0, 0, 0, 0, fy, 0, 0, 0, 0, fz, -1, 0, 0, near * fz, 0 };
-		const float rx[16] = { 1, 0, 0, 0, 0, cp, -sp, 0, 0, sp, cp, 0, 0, 0, 0, 1 };
-		const float ry[16] = { cy, 0, sy, 0, 0, 1, 0, 0, -sy, 0, cy, 0, 0, 0, 0, 1 };
-		const float t[16] = { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -x, -y, -z, 1 };
-		mul(m, m, rx);
-		mul(m, m, ry);
-		mul(m, m, t);
+		float m[16];
+		world_camera_matrix(m, x, y, z, yaw, pitch, near, far);
 		if (!NT_SUCCESS(xsdk_present_begin(&address, 5000))) break;
 		xsdk_gpu_set_target(W, H);
 		world_draw_chunks(m, x, y, z, limit, frame, gfx, opt, chunks, nchunks, tex);
