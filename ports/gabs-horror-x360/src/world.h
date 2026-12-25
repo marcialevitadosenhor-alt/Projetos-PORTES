@@ -197,13 +197,14 @@ static void world_draw_chunks(const float *m, float x, float y, float z, float l
 	for (uint32_t i = 0; i < nchunks; i++) {
 		const Chunk *c = &chunks[i];
 		if (opt) {
-		const float eye_at[3] = { x, y, z };
-		float far2 = 0;
-		for (int k = 0; k < 3; k++) {
-			const float d = eye_at[k] < c->lo[k] ? c->lo[k] - eye_at[k] : eye_at[k] > c->hi[k] ? eye_at[k] - c->hi[k] : 0;
-			far2 += d * d;
-		}
-		if (far2 > limit * limit || !visible(m, c->lo, c->hi)) continue;
+			const float eye_at[3] = { x, y, z };
+			float far2 = 0;
+			for (int axis = 0; axis < 3; axis++) {
+				const float d = eye_at[axis] < c->lo[axis] ? c->lo[axis] - eye_at[axis]
+					: eye_at[axis] > c->hi[axis] ? eye_at[axis] - c->hi[axis] : 0;
+				far2 += d * d;
+			}
+			if (far2 > limit * limit || !visible(m, c->lo, c->hi)) continue;
 		}
 		// 60 quadros por segundo de tela
 		const int k = c->frames > 1 ? (int)((opt == 3 ? frame & ~3u : frame) * c->fps / 60) % c->frames : 0;
@@ -334,7 +335,6 @@ static const char *explore(const char *dir, const char *file, int gfx, int opt)
 		mul(m, m, ry);
 		mul(m, m, t);
 		if (!NT_SUCCESS(xsdk_present_begin(&address, 5000))) break;
-		xsdk_gpu_set_target(W, H);
 		xsdk_gpu_set_target(W, H);
 		world_draw_chunks(m, x, y, z, limit, frame, gfx, opt, chunks, nchunks, tex);
 		xsdk_gpu_resolve(address, W, H, 0xFF000000);
