@@ -10,6 +10,10 @@
 typedef struct { int tex, frames, verts; float fps; volatile uint32_t *pos, *attr; float lo[3], hi[3]; } Chunk;
 typedef struct { float x, y, z, yaw, pitch, near, far, extent; } WorldCamera;
 
+static void world_draw_chunks(const float *, float, float, float, float, unsigned, int, int, Chunk *, uint32_t, XsdkTexture *);
+static void world_camera_matrix(float *, const WorldCamera *);
+static void world_update_camera(WorldCamera *, const float *, float, int *, unsigned *, const INPUT_STATE *);
+
 /* Estado reutilizavel da cena. O explorador continua sendo o proprietario do
  * ciclo de vida; estes passos isolam update/draw para futura composicao 3D/2D. */
 typedef struct {
