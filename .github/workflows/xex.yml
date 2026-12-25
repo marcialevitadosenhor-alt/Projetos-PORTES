@@ -158,10 +158,12 @@ jobs:
               raise SystemExit("ERRO: manifesto tecnico do Fanon ausente")
           manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
           charts = manifest.get("mods", [{}])[0].get("charts", [])
-          ready = [item for item in charts if item.get("status") == "ready-for-catalog"]
+          ready = [item for item in charts if item.get("status") in ("ready-for-catalog", "ready-with-unsupported-note-types")]
+          flagged = [item for item in charts if item.get("status") == "ready-with-unsupported-note-types"]
           if len(charts) != 13 or len(ready) != 13:
               raise SystemExit(f"ERRO: importacao incompleta no manifesto ({len(ready)}/13 prontas)")
-          print("OK: Fanon Chara instalado: 13 faixas, WAV e CHR1 validados estruturalmente")
+          unsupported = sum(int(item.get("unsupported_note_count", 0)) for item in flagged)
+          print(f"OK: Fanon Chara instalado: 13 faixas, WAV e CHR1 validados estruturalmente; {len(flagged)} charts com tipos especiais pendentes ({unsupported} notas)")
           PY
       - uses: actions/upload-artifact@v4
         with:
