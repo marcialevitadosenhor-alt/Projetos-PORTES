@@ -42,6 +42,7 @@ jobs:
       - name: Validate generated Xbox executables and package layout
         run: |
           python3 - <<'PY'
+          import json, struct
           from pathlib import Path
           root = Path("ports/gabs-horror-x360/out/GabsHorror360")
           for name in ("gabs.xex", "teste.xex"):
@@ -65,15 +66,35 @@ jobs:
           entries = [line.strip() for line in songs_file.read_text().splitlines() if line.strip()]
           if len(entries) != 13:
               raise SystemExit(f"ERRO: esperado 13 faixas Fanon importadas, encontrado {len(entries)}; pacote final bloqueado.")
+          seen = set()
           for line in entries:
               fields = line.split("|")
-              if len(fields) < 4:
+              if len(fields) != 4 or not all(fields):
                   raise SystemExit(f"ERRO: manifesto Fanon invalido: {line}")
-              audio, chart = fields[1], fields[3]
-              for ext, stem in ((".wav", audio), (".chr", chart)):
-                  if not (mod / (stem + ext)).is_file():
-                      raise SystemExit(f"ERRO: asset Fanon ausente: {stem + ext}")
-          print(f"OK: Fanon Chara instalado com {len(entries)} faixas e assets WAV/CHR presentes")
+              _, audio, scene, chart = fields
+              if scene != "-1" or audio in seen or chart in seen:
+                  raise SystemExit(f"ERRO: ID duplicado ou cena inesperada: {line}")
+              seen.update((audio, chart))
+              wav, chr = mod / (audio + ".wav"), mod / (chart + ".chr")
+              if not wav.is_file() or not chr.is_file():
+                  raise SystemExit(f"ERRO: asset Fanon ausente: {audio}/{chart}")
+              if wav.stat().st_size < 1024 or wav.read_bytes()[:4] != b"RIFF":
+                  raise SystemExit(f"ERRO: WAV invalido: {wav.name}")
+              raw = chr.read_bytes()
+              if len(raw) < 8 or raw[:4] != b"CHR1":
+                  raise SystemExit(f"ERRO: chart CHR1 invalido: {chr.name}")
+              count = struct.unpack(">I", raw[4:8])[0]
+              if count < 1 or count > 20000 or len(raw) != 8 + count * 12:
+                  raise SystemExit(f"ERRO: contagem/tamanho CHR1 invalido: {chr.name}")
+          manifest_path = mod / "mods_manifest.json"
+          if not manifest_path.is_file():
+              raise SystemExit("ERRO: manifesto tecnico do Fanon ausente")
+          manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+          charts = manifest.get("mods", [{}])[0].get("charts", [])
+          ready = [item for item in charts if item.get("status") == "ready-for-catalog"]
+          if len(charts) != 13 or len(ready) != 13:
+              raise SystemExit(f"ERRO: importacao incompleta no manifesto ({len(ready)}/13 prontas)")
+          print("OK: Fanon Chara instalado: 13 faixas, WAV e CHR1 validados estruturalmente")
           PY
       - uses: actions/upload-artifact@v4
         with:
