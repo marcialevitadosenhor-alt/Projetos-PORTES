@@ -384,6 +384,55 @@ static void draw_menu(uint32_t *c, const Assets *a, int worlds, int sel, const C
 	snprintf(line, sizeof line, "R3 ATRASO DO AUDIO: %d ms", cfg->offset);
 	text(c, a, 40, 670, 0xFFC0C0C0, line);
 }
+/* Selecao cinematografica inspirada em hubs de console: palco grande + carrossel. */
+static void draw_selection_menu(uint32_t *c, const Assets *a, int worlds, int sel,
+                                const Config *cfg, int ms, const char *info,
+                                const char *message, const Scene *preview)
+{
+    const Image *back = preview && preview->bg.px ? &preview->bg : &a->stage;
+    memcpy(c, back->px, (size_t)W * H * 4);
+    if (preview && preview->bg.px) draw_chars(c, preview, ms);
+    blend(c, 0, 0, W, H, 0xFF050208, 118);
+    blend(c, 0, 0, 690, H, 0xFF080408, 112);
+    blend(c, 0, 500, W, 220, 0xFF050208, 185);
+    rect(c, 48, 38, 8, 62, 0xFFFF3038);
+    text(c, a, 76, 42, 0xFFFF5A60, worlds ? "EXPLORAR CENARIOS 3D" : "GABS HORROR 3D  /  SELECAO");
+    text(c, a, 76, 78, 0xFFC8B8C8, info ? info : "");
+    const int count = worlds ? a->nworlds : a->count;
+    if (count > 0 && sel >= 0 && sel < count) {
+        char title[48];
+        snprintf(title, sizeof title, "%s", worlds ? a->worlds[sel].name : a->songs[sel].name);
+        big_text(c, a, 205, 0xFFFFFFFF, 2, title);
+        text(c, a, 78, 275, 0xFFFF6A70, worlds ? "CENARIO 3D" :
+             (!strncmp(a->songs[sel].audio, "fnf-", 4) ? "MOD  /  FRIDAY NIGHT FUNKIN" : "FASE  /  MUSICA"));
+        text(c, a, 78, 315, 0xFFE0D6E0, worlds ? "A: EXPLORAR ESTE CENARIO" : "A: INICIAR FASE");
+        if (!worlds && a->songs[sel].scene >= 0 && preview && preview->bg.px)
+            text(c, a, 78, 350, 0xFFB8FFCA, "CENARIO E PERSONAGENS CARREGADOS");
+        else if (!worlds)
+            text(c, a, 78, 350, 0xFFB8B0B8, "PREVIA VISUAL INDISPONIVEL  /  CENARIO PADRAO");
+    } else big_text(c, a, 220, 0xFFFFFFFF, 2, "NENHUMA FASE");
+    for (int slot = -1; slot <= 1; ++slot) {
+        const int idx = count ? (sel + slot + count) % count : -1;
+        const int x = 270 + (slot + 1) * 252;
+        const int y = slot == 0 ? 520 : 542;
+        const int w = slot == 0 ? 238 : 218, h = slot == 0 ? 132 : 108;
+        if (idx < 0) continue;
+        const int mod = !worlds && !strncmp(a->songs[idx].audio, "fnf-", 4);
+        rect(c, x - 5, y - 5, w + 10, h + 10, slot == 0 ? (mod ? 0xFFFF70D0 : 0xFFFF4048) : 0xFF62535F);
+        rect(c, x, y, w, h, slot == 0 ? 0xFF25121B : 0xFF100C14);
+        if (slot == 0) rect(c, x + 8, y + 8, 5, h - 16, mod ? 0xFFFF70D0 : 0xFFFF4048);
+        char label[28];
+        snprintf(label, sizeof label, "%.24s", worlds ? a->worlds[idx].name : a->songs[idx].name);
+        text(c, a, x + 18, y + h / 2 - 12, slot == 0 ? 0xFFFFFFFF : 0xFFB7AAB7, label);
+        if (slot == 0) text(c, a, x + 18, y + h - 26, mod ? 0xFFFF91D8 : 0xFFFF7378, "SELECIONADA");
+    }
+    text(c, a, 70, 690, 0xFFE4DCE4, "D-PAD: NAVEGAR   LB/RB: PAGINA   A: JOGAR   B: BIBLIOTECA   Y: CENARIOS");
+    if (message && *message) text(c, a, 850, 42, 0xFFFFD060, message);
+    char settings[64];
+    snprintf(settings, sizeof settings, "X GRAFICOS:%s   START:TREINO", gfx_name[cfg->gfx]);
+    text(c, a, 850, 78, 0xFFFF777D, settings);
+}
+
 static void blend(uint32_t *c, int x, int y, int w, int h, uint32_t color, unsigned a);
 // Tela de abertura Caos Coringa: video vivo, pulso vermelho, aneis e scanlines.
 static void menu_ring(uint32_t *c, int cx, int cy, int radius, int phase)
