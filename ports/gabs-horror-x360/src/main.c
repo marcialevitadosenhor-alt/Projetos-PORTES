@@ -502,6 +502,7 @@ int main(void)
 		if (!show()) break;
 	}
 	xsdk_present_close();
+	if (world_ready) world_shutdown();
 	xsdk_gpu_close();
 	return 0;
 }
