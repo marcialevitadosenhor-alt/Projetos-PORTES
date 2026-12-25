@@ -2,6 +2,11 @@
 
 Original: GDevelop (JavaScript, PixiJS/Three.js) em Electron. Nao ha codigo nativo para recompilar: o runtime precisa ser reescrito.
 
+## Modo de notas — somente jogador
+- Em OPCOES, Y alterna entre o layout normal e somente jogador.
+- No modo solo, as notas e receptores do oponente ficam ocultos e as quatro colunas do jogador ficam centralizadas. O processamento interno do chart continua ativo.
+- A preferencia fica salva em `game:\\config.txt`; configuracoes antigas continuam compativeis.
+
 ## Mega Update 2.0
 - Notas coloridas com brilho, explosao no acerto, notas longas com borda, especiais animadas, aviso de erro.
 - Menu: X graficos (ALTO/ULTRA/EXTREMO), esquerda/direita otimizacao (4 niveis), R3 atraso do audio. Salvo em config.txt.
