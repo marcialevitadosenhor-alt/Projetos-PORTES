@@ -2,6 +2,10 @@
 
 Original: GDevelop (JavaScript, PixiJS/Three.js) em Electron. Nao ha codigo nativo para recompilar: o runtime precisa ser reescrito.
 
+## Destaque visual dos mods Friday Night Funkin'
+- As músicas importadas são identificadas pelo áudio `fnf-` e recebem selo FNF, faixa de seleção roxo/magenta e texto em rosa com sombra reforçada para diferenciar a tipografia das músicas originais.
+- As músicas continuam na mesma lista de seleção; não altera charts, áudio nem ordem.
+
 ## Modo de notas — somente jogador
 - Em OPCOES, Y alterna entre o layout normal e somente jogador.
 - No modo solo, as notas e receptores do oponente ficam ocultos e as quatro colunas do jogador ficam centralizadas. O processamento interno do chart continua ativo.
