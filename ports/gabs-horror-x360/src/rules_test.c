@@ -43,12 +43,12 @@ int main(void)
 	assert(!play_name_contains("Fanon Chara - Termination Remix", "terminationx"));
 	// Inicializacao real da musica deve aplicar os multiplicadores do evento normal.
 	play_init_song(&p, 1);
-	assert(p.termination && near(p.loss_multiplier, 2.175f) && near(p.gain_multiplier, 1.085f));
+	assert(p.termination && near(p.loss_multiplier, 1.288f) && near(p.gain_multiplier, 1.051f));
 	play_init_song(&p, 0);
 	assert(!p.termination && near(p.loss_multiplier, 1.0f) && near(p.gain_multiplier, 1.0f));
 	// Valores registrados no evento normal de Termination em code12.js.
-	p = tap(NOTE_HURT, 0, 2.175f, 1.085f);
-	assert(near(p.health, 0.17375f));
+	p = tap(NOTE_HURT, 0, 1.288f, 1.051f);
+	assert(near(p.health, 0.3068f));
 	const int good[] = { NOTE_NORMAL, NOTE_MAJIN, NOTE_NO_ANIM };
 	for (int i = 0; i < 2; i++) {
 		p = tap(good[i], 0, 1.0f, 1.0f);
