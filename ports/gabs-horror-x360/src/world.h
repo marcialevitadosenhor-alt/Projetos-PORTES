@@ -327,7 +327,10 @@ static void world_release_scene(Chunk *chunks, uint32_t nchunks, XsdkTexture *te
 	free(grid.first);
 	free(grid.list);
 	memset(&grid, 0, sizeof grid);
-	if (f) fclose(fstatic int world_load(WorldRuntime *w, const char *dir, const char *file, int gfx, int opt)
+	if (f) fclose(f);
+}
+
+static int world_load(WorldRuntime *w, const char *dir, const char *file, int gfx, int opt)
 {
 	char path[128];
 	struct { char magic[4]; uint32_t ntex, nchunks; float cam[6]; } head;
@@ -453,5 +456,4 @@ static const char *explore(const char *dir, const char *file, int gfx, int opt)
 	}
 	world_free(&runtime);
 	return 0;
-}ult;
 }
