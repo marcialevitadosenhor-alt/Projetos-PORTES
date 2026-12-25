@@ -1,8 +1,6 @@
 #!/usr/bin/env python3
-"""Import standard FNF charts from Sonic.EXE / Fanon Chara ZIPs to CHR1.
-Chart-only: Lua/HScript, custom events, shaders, stages and cutscenes are not executed.
-"""
-import argparse, json, pathlib, re, struct, zipfile
+"""Convert standard FNF charts and OGG audio into Gabs CHR1 + IMA ADPCM WAV."""
+import argparse, json, pathlib, re, struct, subprocess, tempfile, zipfile
 
 MAX_NOTES = 20000
 REC = struct.Struct(">IHBBB3x")
@@ -14,7 +12,6 @@ def payload(data):
     if not isinstance(data, dict):
         return {}
     nested = data.get("song")
-    # Kade stores song as a title string; Psych may wrap chart data in an object.
     return nested if isinstance(nested, dict) else data
 
 def extract_chart(z, name):
@@ -49,19 +46,44 @@ def extract_chart(z, name):
     return bytes(blob), None
 
 def chart_paths(z, game):
-    paths = []
-    for name in z.namelist():
-        low = name.lower()
-        if not low.endswith(".json"):
-            continue
-        if game == "sonic-exe":
-            match = re.search(r"/assets/data/[^/]+/[^/]+\.json$", low)
-        else:
-            match = re.search(r"/mods/vs fanoncharav3/data/[^/]+/[^/]+\.json$", low)
-        if not match or low.endswith(("/meta.json", "/events.json", "/dialogue.json")):
-            continue
-        paths.append(name)
-    return sorted(paths)
+    prefix = "/assets/data/" if game == "sonic-exe" else "/mods/vs fanoncharav3/data/"
+    return sorted(n for n in z.namelist()
+        if n.lower().endswith(".json") and prefix in n.lower()
+        and re.search(r"/[^/]+/[^/]+\.json$", n.lower())
+        and not n.lower().endswith(("/meta.json", "/events.json", "/dialogue.json")))
+
+def audio_members(z, game, folder):
+    prefix = "/assets/songs/" if game == "sonic-exe" else "/mods/vs fanoncharav3/songs/"
+    base = prefix + folder.lower() + "/"
+    found = {}
+    for n in z.namelist():
+        low = n.lower()
+        if low.startswith(base):
+            leaf = low.rsplit("/", 1)[-1]
+            if leaf in ("inst.ogg", "voices.ogg"):
+                found[leaf] = n
+    return found
+
+def convert_audio(z, members, output):
+    inst = members.get("inst.ogg")
+    if not inst:
+        return False, "Inst.ogg ausente"
+    with tempfile.TemporaryDirectory(prefix="gabs-fnf-") as td:
+        inst_path = pathlib.Path(td) / "Inst.ogg"
+        inst_path.write_bytes(z.read(inst))
+        voice = members.get("voices.ogg")
+        cmd = ["ffmpeg", "-y", "-v", "error", "-i", str(inst_path)]
+        if voice:
+            voice_path = pathlib.Path(td) / "Voices.ogg"
+            voice_path.write_bytes(z.read(voice))
+            cmd += ["-i", str(voice_path), "-filter_complex",
+                    "[0:a][1:a]amix=inputs=2:duration=longest:normalize=0[a]", "-map", "[a]"]
+        cmd += ["-ac", "2", "-ar", "48000", "-c:a", "adpcm_ima_wav",
+                "-block_size", "256", str(output)]
+        run = subprocess.run(cmd, capture_output=True, text=True)
+        if run.returncode:
+            return False, (run.stderr or "ffmpeg falhou")[-500:]
+    return True, None
 
 def main():
     ap = argparse.ArgumentParser()
@@ -72,36 +94,56 @@ def main():
     if not args.sonic and not args.chara:
         ap.error("informe --sonic e/ou --chara")
     out = pathlib.Path(args.out)
-    dest = out / "mods"
-    dest.mkdir(parents=True, exist_ok=True)
-    manifest = {"format":"GABS_MODS_V1","note_format":"CHR1","record_bytes":REC.size,"mods":[],
-      "limitations":["Apenas charts FNF padrao sao convertidos.",
-      "Scripts Lua/HScript, eventos customizados, shaders, stages e cutscenes nao sao executados.",
-      "Audio e sprites precisam de conversao propria antes de serem usados no Xbox 360."]}
+    out.mkdir(parents=True, exist_ok=True)
+    manifest = {"format":"GABS_MODS_V1","note_format":"CHR1","record_bytes":REC.size,
+        "mods":[],"limitations":["Scripts Lua/HScript, eventos customizados, shaders, stages e cutscenes nao sao executados.",
+        "Personagens, sprites e cenarios ainda nao foram integrados."]}
+    songs_lines = []
     total = 0
-    archives = [(game, archive) for game, archive in (("sonic-exe", args.sonic), ("fanon-chara", args.chara)) if archive]
+    archives = [(g,p) for g,p in (("sonic-exe",args.sonic),("fanon-chara",args.chara)) if p]
     for game, archive in archives:
         entries = []
         with zipfile.ZipFile(archive) as z:
             for source in chart_paths(z, game):
                 blob, error = extract_chart(z, source)
-                slug = re.sub(r"[^a-z0-9_-]+", "-", game + "-" + pathlib.PurePosixPath(source).parent.name + "-" + pathlib.PurePosixPath(source).stem).strip("-").lower()[:80]
+                folder = pathlib.PurePosixPath(source).parent.name
+                stem = pathlib.PurePosixPath(source).stem
+                slug = re.sub(r"[^a-z0-9_-]+","-", "fnf-"+game+"-"+folder+"-"+stem).strip("-").lower()[:72]
                 item = {"id":slug,"source_chart":source}
                 if error:
                     item.update(status="manual",reason=error)
+                    entries.append(item)
+                    continue
+                chart_path = out / (slug + ".chr")
+                chart_path.write_bytes(blob)
+                item["note_count"] = struct.unpack(">I", blob[4:8])[0]
+                members = audio_members(z, game, folder)
+                audio_path = out / (slug + ".wav")
+                ok, audio_error = convert_audio(z, members, audio_path)
+                if ok:
+                    try:
+                        data = read_json(z, source)
+                        raw = payload(data)
+                        title = raw.get("song", stem) if isinstance(raw, dict) else stem
+                    except Exception:
+                        title = stem
+                    prefix = "Sonic.EXE" if game == "sonic-exe" else "Fanon Chara"
+                    display = (prefix + " - " + str(title))[:47]
+                    songs_lines.append(f"{display}|{slug}|-1|{slug}\n")
+                    item.update(status="ready-for-catalog",chart=chart_path.name,audio=audio_path.name,
+                                voices_mixed=bool(members.get("voices.ogg")))
                 else:
-                    target = dest / (slug + ".chr")
-                    target.write_bytes(blob)
-                    item.update(status="chart-converted",chart="mods/"+target.name,note_count=struct.unpack(">I",blob[4:8])[0])
-                    total += 1
+                    item.update(status="chart-only-audio-failed",chart=chart_path.name,audio_error=audio_error)
+                total += 1
                 entries.append(item)
         manifest["mods"].append({"id":game,"source_archive":pathlib.Path(archive).name,"charts":entries})
     manifest["converted_chart_count"] = total
     (out/"mods_manifest.json").write_text(json.dumps(manifest,ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
-    print("Charts convertidos:", total)
+    (out/"mods_songs.txt").write_text("".join(songs_lines),encoding="utf-8")
+    print("Charts convertidos:",total,"; faixas com audio:",len(songs_lines))
     for mod in manifest["mods"]:
-        ok = sum(x["status"]=="chart-converted" for x in mod["charts"])
-        print(f'{mod["id"]}: {ok}/{len(mod["charts"])}')
+        ready=sum(x.get("status")=="ready-for-catalog" for x in mod["charts"])
+        print(f'{mod["id"]}: {ready}/{len(mod["charts"])} prontas para catalogo')
 
 if __name__ == "__main__":
     main()
