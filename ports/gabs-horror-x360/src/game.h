@@ -3,6 +3,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "rhythm.h"
+#include "library.h"
 #define W 1280
 #define H 720
 typedef struct { int w, h; uint32_t *px; } Image;
@@ -297,6 +298,25 @@ static void draw_video(uint32_t *c, const Assets *a, int ms)
 	for (int i = 0; i < 2; i++)
 		glow_dot(c, ((eye[i][0] - ox) * zoom / 256 + ox - 120) * 2, ((eye[i][1] - oy) * zoom / 256 + oy) * 2,
 			26 + breathe / 6, 70 + breathe / 2);
+}
+static void draw_library_menu(uint32_t *c, const Assets *a, const LibraryEntry *entries, int total, int selected, int ms)
+{
+    draw_video(c, a, ms);
+    rect(c, 220, 42, 840, 636, 0xFF9A0C0C);
+    rect(c, 224, 46, 832, 628, 0xFF140406);
+    big_text(c, a, 68, 0xFFFF4040, 2, "GERENCIAR FASES");
+    text(c, a, 270, 116, 0xFFFFD040, "X: OCULTAR/RESTAURAR   Y: MOSTRAR TODAS");
+    int visible = 0;
+    for (int i = 0; i < total; ++i) {
+        int y = 158 + (i % 12) * 36;
+        if (i == selected) { rect(c, 250, y - 3, 780, 32, 0xFFC0101A); rect(c, 250, y - 3, 8, 32, 0xFFFF5050); }
+        text(c, a, 274, y, entries[i].hidden ? 0xFF777777 : 0xFFFFFFFF, entries[i].hidden ? "[OCULTA]" : "[VISIVEL]");
+        text(c, a, 430, y, i == selected ? 0xFFFFD0D0 : 0xFFC8A8A8, entries[i].name);
+        if (!entries[i].hidden) ++visible;
+    }
+    char line[64]; snprintf(line, sizeof line, "FASES VISIVEIS: %d / %d", visible, total);
+    text(c, a, 270, 612, 0xFFFFD040, line);
+    text(c, a, 270, 646, 0xFFFFFFFF, "A: VOLTAR   B: FECHAR");
 }
 static void draw_menu(uint32_t *c, const Assets *a, int worlds, int sel, const Config *cfg, int ms, const char *info, const char *message)
 {
