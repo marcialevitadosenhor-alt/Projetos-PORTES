@@ -26,6 +26,7 @@ if [ -n "${GABS_FNF_SONIC_ZIP:-}" ] || [ -n "${GABS_FNF_CHARA_ZIP:-}" ]; then
     if [ -s out/GabsHorror360/data/mods_songs.txt ]; then
         cat out/GabsHorror360/data/mods_songs.txt >> out/GabsHorror360/data/songs.txt
     fi
+    cc -O2 -Wall -Wextra -Werror src/host_test.c -o build/host_test
     for chart in out/GabsHorror360/data/fnf-*.chr; do
         [ -f "$chart" ] || continue
         build/host_test "$chart" || {
