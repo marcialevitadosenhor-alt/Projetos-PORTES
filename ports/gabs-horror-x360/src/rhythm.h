@@ -35,6 +35,22 @@ static inline int dodge_covers_impact(const Play *p, int impact_due_ms)
 	return p->dodge_started_ms >= 0 && impact_due_ms >= p->dodge_started_ms && impact_due_ms <= p->dodge_until;
 }
 static inline void play_set_multipliers(Play *p, float loss, float gain);
+// Identifica o nome sem depender do prefixo usado pelo catalogo de mods.
+static inline int play_name_contains(const char *name, const char *needle)
+{
+	if (!name || !needle || !*needle) return 0;
+	for (; *name; name++) {
+		const char *a = name, *b = needle;
+		while (*a && *b) {
+			unsigned char ca = (unsigned char)*a++, cb = (unsigned char)*b++;
+			if (ca >= 'A' && ca <= 'Z') ca = (unsigned char)(ca + ('a' - 'A'));
+			if (cb >= 'A' && cb <= 'Z') cb = (unsigned char)(cb + ('a' - 'A'));
+			if (ca != cb) break;
+		}
+		if (!*b) return 1;
+	}
+	return 0;
+}
 // Valores do evento normal de Termination extraidos de code12.js.
 static inline void play_init_song(Play *p, int termination)
 {
