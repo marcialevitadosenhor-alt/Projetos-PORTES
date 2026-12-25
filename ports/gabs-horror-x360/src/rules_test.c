@@ -49,8 +49,11 @@ int main(void)
 	// Valores registrados no evento normal de Termination em code12.js.
 	p = tap(NOTE_HURT, 0, 1.288f, 1.051f);
 	assert(near(p.health, 0.3068f));
+	// A recuperacao por acerto tambem usa o multiplicador original de Termination.
+	p = tap(NOTE_NORMAL, 0, 1.288f, 1.051f);
+	assert(near(p.health, 0.52102f));
 	const int good[] = { NOTE_NORMAL, NOTE_MAJIN, NOTE_NO_ANIM };
-	for (int i = 0; i < 2; i++) {
+	for (int i = 0; i < 3; i++) {
 		p = tap(good[i], 0, 1.0f, 1.0f);
 		assert(p.hits == 1 && p.score == 350 && near(p.health, 0.52f));
 		if (good[i] == NOTE_NO_ANIM) assert(p.last_note_kind == NOTE_NO_ANIM);
