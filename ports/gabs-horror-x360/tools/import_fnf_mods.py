@@ -118,6 +118,17 @@ def main():
             lines = [line.strip() for line in probe.read("songs.txt").decode("utf-8-sig").splitlines() if line.strip()]
             if len(lines) != 13:
                 raise SystemExit(f"Pacote Fanon convertido invalido: esperadas 13 faixas, recebidas {len(lines)}")
+            source_manifest_name = "mods_manifest.json"
+            if source_manifest_name not in names:
+                raise SystemExit("Pacote Fanon convertido sem mods_manifest.json; nao e possivel confirmar tipos especiais.")
+            source_manifest = json.loads(probe.read(source_manifest_name).decode("utf-8-sig"))
+            if source_manifest.get("format") != "GABS_MODS_V1" or not isinstance(source_manifest.get("mods"), list):
+                raise SystemExit("Manifesto tecnico Fanon invalido.")
+            source_charts = {}
+            for mod in source_manifest["mods"]:
+                for item in mod.get("charts", []):
+                    if isinstance(item, dict) and item.get("id"):
+                        source_charts[item["id"]] = item
             seen = set()
             charts = []
             for line in lines:
@@ -140,14 +151,22 @@ def main():
                 count = struct.unpack(">I", raw[4:8])[0]
                 if count < 1 or count > MAX_NOTES or len(raw) != 8 + count * REC.size:
                     raise SystemExit(f"Chart CHR1 invalido: {chr_name}")
-                charts.append({"id":chart,"status":"ready-for-catalog","chart":chr_name,"audio":wav_name,"note_count":count,"source_chart":"preconverted-package"})
+                source_item = source_charts.get(chart)
+                if not source_item or source_item.get("chart") != chr_name or source_item.get("audio") != wav_name:
+                    raise SystemExit(f"Manifesto tecnico nao corresponde ao chart/audio: {chart}")
+                if source_item.get("status") not in ("ready-for-catalog", "ready-with-unsupported-note-types"):
+                    raise SystemExit(f"Chart Fanon nao esta pronto para catalogo: {chart}")
+                if int(source_item.get("note_count", -1)) != count:
+                    raise SystemExit(f"Contagem de notas diverge do manifesto tecnico: {chart}")
+                charts.append(source_item)
+            if len(charts) != 13 or len(source_charts) != 13:
+                raise SystemExit(f"Manifesto tecnico Fanon incompleto: {len(charts)}/13 charts confirmados")
             for line in lines:
                 _, audio, _, chart = line.split("|")
                 for filename in (audio + ".wav", chart + ".chr"):
                     (out / filename).write_bytes(probe.read(filename))
             (out / "songs.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
-            manifest = {"format":"GABS_MODS_V1","note_format":"CHR1","record_bytes":REC.size,"mods":[{"id":"fanon-chara","source_archive":pathlib.Path(args.chara).name,"charts":charts}],"converted_chart_count":13}
-            (out / "mods_manifest.json").write_text(json.dumps(manifest,ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
+            (out / "mods_manifest.json").write_text(json.dumps(source_manifest,ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
             print("Pacote Fanon convertido validado e instalado:",len(charts),"faixas")
             return
     manifest = {"format":"GABS_MODS_V1","note_format":"CHR1","record_bytes":REC.size,
