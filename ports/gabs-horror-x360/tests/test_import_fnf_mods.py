@@ -1,0 +1,91 @@
+#!/usr/bin/env python3
+"""Unit tests for the offline FNF-to-Xbox mod importer."""
+import json
+import pathlib
+import struct
+import sys
+import tempfile
+import unittest
+import zipfile
+from unittest import mock
+
+TOOLS = pathlib.Path(__file__).resolve().parents[1] / "tools"
+sys.path.insert(0, str(TOOLS))
+import import_fnf_mods as importer
+
+
+class ImporterTests(unittest.TestCase):
+    def test_chart_conversion_maps_lanes_and_note_types(self):
+        source = {
+            "song": {
+                "song": "Test Song",
+                "notes": [{
+                    "mustHitSection": True,
+                    "sectionNotes": [
+                        [1000, 4, 250, "Hurt Note"],
+                        [1200, 0, 0, "Static"],
+                    ],
+                }],
+            }
+        }
+        with tempfile.TemporaryDirectory() as td:
+            archive_path = pathlib.Path(td) / "mod.zip"
+            with zipfile.ZipFile(archive_path, "w") as archive:
+                archive.writestr("chart.json", json.dumps(source))
+            with zipfile.ZipFile(archive_path) as archive:
+                blob, error, meta = importer.extract_chart(archive, "chart.json")
+        self.assertIsNone(error)
+        self.assertEqual(struct.unpack(">I", blob[4:8])[0], 2)
+        first = importer.REC.unpack(blob[8:20])
+        second = importer.REC.unpack(blob[20:32])
+        self.assertEqual(first[:5], (1000, 250, 0, 1, 0))
+        self.assertEqual(second[:5], (1200, 0, 0, 0, 1))
+        self.assertEqual(meta["unsupported_note_types"], ["Static"])
+
+    def test_full_import_writes_runtime_folder_manifest(self):
+        chart = {
+            "song": {
+                "song": "Test Song",
+                "notes": [{
+                    "mustHitSection": True,
+                    "sectionNotes": [[1000, 0, 0, ""]],
+                }],
+            }
+        }
+        with tempfile.TemporaryDirectory() as td:
+            root = pathlib.Path(td)
+            archive_path = root / "Fanon.zip"
+            out = root / "active" / "vs-fanon-chara-v3"
+            with zipfile.ZipFile(archive_path, "w") as archive:
+                archive.writestr(
+                    "mods/Vs FanonCharaV3/data/week1/Test.json",
+                    json.dumps(chart),
+                )
+                archive.writestr(
+                    "mods/Vs FanonCharaV3/songs/week1/Inst.ogg",
+                    b"fake ogg input",
+                )
+
+            def fake_ffmpeg(command, capture_output, text):
+                pathlib.Path(command[-1]).write_bytes(b"RIFFfake")
+                return mock.Mock(returncode=0, stderr="")
+
+            with mock.patch.object(sys, "argv", [
+                "import_fnf_mods.py", "--chara", str(archive_path),
+                "--out", str(out),
+            ]), mock.patch.object(importer.subprocess, "run", side_effect=fake_ffmpeg):
+                importer.main()
+
+            manifest = json.loads((out / "mods_manifest.json").read_text())
+            songs = (out / "songs.txt").read_text().splitlines()
+            self.assertEqual(manifest["converted_chart_count"], 1)
+            self.assertEqual(len(songs), 1)
+            fields = songs[0].split("|")
+            self.assertEqual(len(fields), 4)
+            self.assertEqual(fields[2], "-1")
+            self.assertTrue((out / (fields[1] + ".chr")).is_file())
+            self.assertTrue((out / (fields[1] + ".wav")).is_file())
+
+
+if __name__ == "__main__":
+    unittest.main()
