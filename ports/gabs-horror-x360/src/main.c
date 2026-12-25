@@ -317,7 +317,7 @@ static const char *play(const Song *s)
 			if (b & mask[l]) held |= 1u << l;
 			if (!paused && hit & mask[l]) {
 				const char *r = press(&p, n, count, l, now);
-				if (r) { rating = r; rating_until = now + 400; if (*r != 'E' || r[1] != 'V') fx_hit(l, now, *r == 'P'); sing(&scene, 2, l, now, 0); }
+				if (r) { rating = r; rating_until = now + 400; if (*r != 'E' || r[1] != 'V') fx_hit(l, now, *r == 'P'); if (p.last_note_kind != NOTE_NO_ANIM) sing(&scene, 2, l, now, 0); }
 			}
 		}
 		if (!paused) {
