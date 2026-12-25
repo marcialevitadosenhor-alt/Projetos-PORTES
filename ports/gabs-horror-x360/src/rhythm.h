@@ -108,7 +108,11 @@ static inline void expire(Play *p, Note *n, int count, int now)
 		Note *note = &n[p->expire_cursor++];
 		if (!note->done) {
 			note->done = 1;
-			if (note->player && !avoid(note)) { p->misses++; hurt(p, 0.04f); }
+			if (note->player && !avoid(note)) {
+				p->misses++;
+				// A esquiva QT protege o impacto da nota se o Due cair na janela ativa.
+				if (!dodge_covers_impact(p, (int)note->t)) hurt(p, 0.04f);
+			}
 		}
 	}
 }
