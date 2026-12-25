@@ -105,12 +105,16 @@ static void load_folder_mods(void)
             if (!f) continue;
             while (assets.count < 64 && fgets(line, sizeof line, f)) {
                 Song candidate = {0};
-                int fields = sscanf(line, "%47[^|]|%31[^|]|%d|%47[^\r\n]",
-                                    candidate.name, candidate.audio, &candidate.scene, candidate.chart);
+                char world_file[17] = {0};
+                int fields = sscanf(line, "%47[^|]|%31[^|]|%d|%47[^|]|%16[^\r\n]",
+                                    candidate.name, candidate.audio, &candidate.scene, candidate.chart, world_file);
                 if (fields < 3 || candidate.scene < -1 || candidate.scene > 999 ||
-                    !safe_mod_component(candidate.audio)) continue;
+                    !safe_mod_component(candidate.audio) || (fields == 5 && strlen(world_file) > 15)) continue;
                 if (fields < 4) snprintf(candidate.chart, sizeof candidate.chart, "%s", candidate.name);
-                if (!safe_mod_component(candidate.chart) || !candidate.name[0]) continue;
+                if (fields == 5) snprintf(candidate.world_file, sizeof candidate.world_file, "%s", world_file);
+                if (!safe_mod_component(candidate.chart) ||
+                    (candidate.world_file[0] && !safe_mod_component(candidate.world_file)) ||
+                    !candidate.name[0]) continue;
                 int duplicate = 0;
                 for (int i = 0; i < assets.count; ++i)
                     if (!strcmp(assets.songs[i].name, candidate.name)) { duplicate = 1; break; }
