@@ -43,8 +43,8 @@ static void *feed(void *unused)
 
 static XsdkTexture frame;
 static Config cfg = { 1, 1, 0, 0 };
-#define CONFIG "cache:\\config.txt"
-#define LIBRARY_FILE "cache:\\biblioteca.txt"
+#define CONFIG "hdd:\\gabs_horror_config.txt"
+#define LIBRARY_FILE "hdd:\\gabs_horror_biblioteca.txt"
 static Song all_songs[64];
 static LibraryEntry library_entries[64];
 static int all_song_count, library_selected;
@@ -218,7 +218,7 @@ static void ui_confirm_sound(void) { ui_tone(880, 55); }
 
 static int training;
 static int records[64];
-#define RECORDS "cache:\\recordes.txt"
+#define RECORDS "hdd:\\gabs_horror_recordes.txt"
 static void load_records(void)
 {
 	FILE *f = fopen(RECORDS, "rb");
