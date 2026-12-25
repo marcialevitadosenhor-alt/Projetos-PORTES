@@ -121,11 +121,27 @@ jobs:
               if magic != b"XEX2" or path.stat().st_size < 128 * 1024:
                   raise SystemExit(f"ERRO: XEX invalido ou incompleto: {path}")
               print(f"OK: {name}, {path.stat().st_size} bytes, cabecalho XEX2")
-          required = ("data/menu.vid", "data/w18.scn", "mods/README.md",
-                      "mods/fnf/active/vs-fanon-chara-v3/README.md")
+          required = ("data/menu.vid", "data/worlds.txt", "data/worlds_audit.txt",
+                      "mods/README.md", "mods/fnf/active/vs-fanon-chara-v3/README.md")
           for rel in required:
               if not (root / rel).is_file():
                   raise SystemExit(f"ERRO: arquivo obrigatorio ausente: {rel}")
+          worlds = []
+          for line in (root / "data/worlds.txt").read_text(encoding="utf-8").splitlines():
+              if not line.strip():
+                  continue
+              fields = line.split("|", 1)
+              if len(fields) != 2 or not fields[1].endswith(".scn"):
+                  raise SystemExit(f"ERRO: entrada de cenario invalida: {line}")
+              scene = root / "data" / fields[1]
+              if not scene.is_file() or scene.read_bytes()[:4] != b"SCN1":
+                  raise SystemExit(f"ERRO: cenario 3D ausente ou invalido: {fields[1]}")
+              worlds.append(fields[0])
+          if "Banban" not in worlds:
+              raise SystemExit("ERRO: fase Banban nao aparece na lista de cenarios 3D")
+          world_audit = (root / "data/worlds_audit.txt").read_text(encoding="utf-8")
+          if any(line.startswith("MISSING|") for line in world_audit.splitlines()):
+              raise SystemExit("ERRO: ha layouts com objetos 3D sem exportacao")
           mod = root / "mods/fnf/active/vs-fanon-chara-v3"
           songs_file = mod / "songs.txt"
           if not songs_file.is_file():

@@ -448,7 +448,8 @@ def main():
         if ONLY and l["name"] not in ONLY: continue
         objs = {**globs, **{o["name"]: o for o in l["objects"]}}
         three = [(objs[i["name"]], i) for i in instances
-                 if objs.get(i["name"], {}).get("type") in ("Scene3D::Model3DObject", "Scene3D::Cube3DObject")]
+                 if i["name"] != "RendererAnchor" and
+                 objs.get(i["name"], {}).get("type") in ("Scene3D::Model3DObject", "Scene3D::Cube3DObject")]
         # Cube3D-only layouts tambem sao fases 3D validas (nao descartar por falta de Model3D).
         if not three: continue
         # Cenas muito grandes precisam de um orçamento de textura menor no Xbox 360.
@@ -495,19 +496,7 @@ def main():
                       "size=", (inst.get("width"), inst.get("height"), inst.get("depth")))
         save(l["name"], scene)
 
-    # visualizador: cada modelo animado do jogo, sozinho, com a primeira animacao do proprio arquivo
-    for path in sorted(src.glob("*.glb")):
-        if ONLY and path.name not in ONLY: continue
-        g = glb(path.name)
-        if not g or not g.j.get("animations"): continue
-        scene = Scene(512)
-        try:
-            place_model(scene, g, {"rotationX": 90, "keepAspectRatio": True, "originLocation": "BottomCenterZ",
-                                   "width": 200, "height": 200, "depth": 200}, {"x": 0, "y": 0, "z": 0}, 24)
-        except (KeyError, ValueError, OSError) as e:
-            print("  animado ignorado", path.name, repr(e)); continue
-        title = path.stem.split("_", 2)[-1] if path.stem.startswith("BB368_") else path.stem
-        save("Modelo " + title[:36], scene)
+    # Modelos isolados nao sao fases jogaveis; so layouts reais entram em worlds.txt.
     (out / "worlds.txt").write_text("".join(worlds))
     # Auditoria automatica: toda layout com objetos 3D deve ser contabilizada.
     exported = {line.split("|", 1)[0] for line in worlds}
@@ -520,7 +509,8 @@ def main():
         audited_instances = layout_instances(layout)
         audited_instances += dynamic_instances_by_layout.get(layout["name"], [])
         count = sum(1 for inst in audited_instances
-                    if objs.get(inst["name"], {}).get("type") in
+                    if inst["name"] != "RendererAnchor" and
+                    objs.get(inst["name"], {}).get("type") in
                     ("Scene3D::Model3DObject", "Scene3D::Cube3DObject"))
         if count:
             ok = layout["name"] in exported

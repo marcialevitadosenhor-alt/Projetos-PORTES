@@ -2,6 +2,8 @@
 # uso: ./build.sh <pasta Game extraida> <pasta xsdk> [toolchain]  -> out/GabsHorror360
 set -e
 cd "$(dirname "$0")"
+# Evita que arquivos de fases antigas sobrevivam a uma recompilacao local.
+rm -rf out/GabsHorror360
 # Regressao do catalogo: ocultar/restaurar sem remover arquivos.
 mkdir -p build
 cc -std=c11 -O2 -Wall -Wextra -Werror src/library_test.c -o build/library_test
