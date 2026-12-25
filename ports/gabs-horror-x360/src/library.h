@@ -15,7 +15,7 @@ typedef struct {
     int hidden;
 } LibraryEntry;
 
-static int library_load(LibraryEntry *entries, int count, const char *path)
+static inline int library_load(LibraryEntry *entries, int count, const char *path)
 {
     char line[LIBRARY_NAME_MAX + 4], name[LIBRARY_NAME_MAX];
     int loaded = 0;
@@ -40,7 +40,7 @@ static int library_load(LibraryEntry *entries, int count, const char *path)
     return loaded;
 }
 
-static int library_save(const LibraryEntry *entries, int count, const char *path)
+static inline int library_save(const LibraryEntry *entries, int count, const char *path)
 {
     FILE *f;
     if (!entries || count < 0 || count > LIBRARY_MAX_SONGS || !path) return 0;
@@ -57,7 +57,7 @@ static int library_save(const LibraryEntry *entries, int count, const char *path
     return 1;
 }
 
-static int library_visible_count(const LibraryEntry *entries, int count)
+static inline int library_visible_count(const LibraryEntry *entries, int count)
 {
     int visible = 0;
     if (!entries || count < 0 || count > LIBRARY_MAX_SONGS) return 0;
@@ -65,7 +65,7 @@ static int library_visible_count(const LibraryEntry *entries, int count)
     return visible;
 }
 
-static int library_index_at(const LibraryEntry *entries, int count, int visible_index)
+static inline int library_index_at(const LibraryEntry *entries, int count, int visible_index)
 {
     if (!entries || count < 0 || count > LIBRARY_MAX_SONGS || visible_index < 0) return -1;
     for (int i = 0; i < count; ++i)
@@ -73,7 +73,7 @@ static int library_index_at(const LibraryEntry *entries, int count, int visible_
     return -1;
 }
 
-static int library_toggle(LibraryEntry *entries, int count, int index)
+static inline int library_toggle(LibraryEntry *entries, int count, int index)
 {
     if (!entries || count < 0 || count > LIBRARY_MAX_SONGS || index < 0 || index >= count) return 0;
     entries[index].hidden = !entries[index].hidden;
