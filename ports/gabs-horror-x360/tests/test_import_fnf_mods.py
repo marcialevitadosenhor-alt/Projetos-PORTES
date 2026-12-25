@@ -59,7 +59,7 @@ class ImporterTests(unittest.TestCase):
                 "song": "Test Song",
                 "notes": [{
                     "mustHitSection": True,
-                    "sectionNotes": [[1000, 0, 0, ""]],
+                    "sectionNotes": [[1000, 0, 0, "Static"]],
                 }],
             }
         }
@@ -90,6 +90,10 @@ class ImporterTests(unittest.TestCase):
             manifest = json.loads((out / "mods_manifest.json").read_text())
             songs = (out / "songs.txt").read_text().splitlines()
             self.assertEqual(manifest["converted_chart_count"], 1)
+            chart_meta = manifest["mods"][0]["charts"][0]
+            self.assertEqual(chart_meta["status"], "ready-with-unsupported-note-types")
+            self.assertEqual(chart_meta["unsupported_note_count"], 1)
+            self.assertEqual(chart_meta["unsupported_note_types"], ["Static"])
             self.assertEqual(len(songs), 1)
             fields = songs[0].split("|")
             self.assertEqual(len(fields), 4)
