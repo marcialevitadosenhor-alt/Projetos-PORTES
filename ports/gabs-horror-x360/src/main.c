@@ -88,8 +88,11 @@ static void load_folder_mods(void)
             char mod_path[96], manifest[112], line[160];
             FILE *f;
             if (mod->d_type != DT_DIR || !safe_mod_component(mod->d_name)) continue;
-            if (!mod_path_join(mod_path, sizeof mod_path, active_path, "\\", mod->d_name) ||
-                !mod_path_join(mod_path, sizeof mod_path, mod_path, "\\", "")) continue;
+            if (!mod_path_join(mod_path, sizeof mod_path, active_path, "\\", mod->d_name)) continue;
+            size_t mod_len = strlen(mod_path);
+            if (mod_len + 1 >= sizeof mod_path) continue;
+            mod_path[mod_len] = '\\';
+            mod_path[mod_len + 1] = 0;
             if (!mod_path_join(manifest, sizeof manifest, mod_path, "", "songs.txt")) continue;
             f = fopen(manifest, "rb");
             if (!f) continue;
