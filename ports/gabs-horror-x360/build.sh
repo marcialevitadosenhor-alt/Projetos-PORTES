@@ -12,7 +12,7 @@ make -C "$2" -j"$(nproc)" TOOLCHAIN="$TC/bin/powerpc-xsdk-elf-" build/host/libxs
 cmake -S . -B build -DCMAKE_TOOLCHAIN_FILE="$2/cmake/xsdk.cmake" -DXSDK_TOOLCHAIN="$TC"
 cmake --build build
 mkdir -p out/GabsHorror360
-# Estrutura organizada para mods futuros; o scanner do XEX ainda sera integrado.
+# Estrutura organizada de mods; o XEX ja possui scanner para pastas active/.
 mkdir -p out/GabsHorror360/mods
 cp -R mods/. out/GabsHorror360/mods/
 # Auditoria de fonte: registra os eventos reais de esquiva/dreno para integrar sem adivinhar controles.
