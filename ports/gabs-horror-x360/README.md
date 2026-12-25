@@ -52,7 +52,7 @@ Original: GDevelop (JavaScript, PixiJS/Three.js) em Electron. Nao ha codigo nati
 - Fanon Chara: 13 charts / 28.192 notas convertidos; 12 passaram na simulacao. Musophobia impossible gera aviso por densidade/empilhamento (190 notas nao acertadas no teste de 16 ms).
 - 13 faixas OGG foram convertidas localmente para WAV IMA ADPCM estereo 48 kHz; Inst e Voices sao misturadas quando ambas existem (~135 MB no total).
 - O build aceita somente `GABS_FNF_CHARA_ZIP` para importar o mod; palco padrao ate converter os stages especificos.
-- Tipos nativos Hurt Note/Suicide/Muddle/Majin sao mapeados. Tipos proprios como Static, GF Sing, NOTE_karma, NOTE_hate e mini knife ficam listados para reimplementacao.
+- Tipos nativos Hurt Note/Suicide/Muddle/Majin sao mapeados. GF Sing e preservado no chart e dispara a animacao da personagem GF. Static, NOTE_karma, NOTE_hate e mini knife seguem listados para reimplementacao.
 - Personagens, sprites, stages, videos, shaders, cutscenes e Lua/HScript ainda pendentes. Nenhum teste fisico no Xbox 360 foi feito.
 - Detalhes: `MOD_IMPORT.md`.
 
