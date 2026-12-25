@@ -25,14 +25,14 @@ if [ -n "${GABS_FNF_SONIC_ZIP:-}" ] || [ -n "${GABS_FNF_CHARA_ZIP:-}" ]; then
     python3 tools/import_fnf_mods.py "$@"
     for chart in out/GabsHorror360/data/mods/*.chr; do
         [ -f "$chart" ] || continue
-        if ! build/host_test "$chart"; then
+        build/host_test "$chart" || {
             status=$?
             if [ "$status" -ne 1 ]; then
                 echo "Chart importado invalido: $chart" >&2
                 exit "$status"
             fi
             echo "AVISO: chart valido, mas a simulacao automatica detectou notas densas: $chart"
-        fi
+        }
     done
 fi
 # Regressao automatica: toca cada chart em simulacao e detecta notas perdidas/ordem invalida.
