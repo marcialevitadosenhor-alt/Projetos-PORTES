@@ -41,21 +41,25 @@ static void *feed(void *unused)
 }
 
 static XsdkTexture frame;
-static Config cfg = { 1, 1, 0 };
+static Config cfg = { 1, 1, 0, 0 };
 #define CONFIG "game:\\config.txt"
 static void load_config(void)
 {
 	FILE *f = fopen(CONFIG, "rb");
 	Config c;
 	if (f && fscanf(f, "%d %d %d", &c.gfx, &c.opt, &c.offset) == 3 && c.gfx >= 0 && c.gfx < 3 && c.opt >= 0 && c.opt < 4
-		&& c.offset >= -100 && c.offset <= 100) cfg = c;
+		&& c.offset >= -100 && c.offset <= 100) {
+		cfg.gfx = c.gfx; cfg.opt = c.opt; cfg.offset = c.offset;
+		int player_only;
+		if (fscanf(f, "%d", &player_only) == 1 && (player_only == 0 || player_only == 1)) cfg.player_only = player_only;
+	}
 	if (f) fclose(f);
 }
 static void save_config(void)
 {
 	FILE *f = fopen(CONFIG, "wb");
 	if (!f) { xsdk_log_write("sem permissao para gravar config"); return; }
-	fprintf(f, "%d %d %d\n", cfg.gfx, cfg.opt, cfg.offset);
+	fprintf(f, "%d %d %d %d\n", cfg.gfx, cfg.opt, cfg.offset, cfg.player_only);
 	fclose(f);
 }
 static int show(void)
@@ -168,7 +172,7 @@ static const char *play(const Song *s)
 	fx_opt = cfg.opt;
 	static const char *const count_text[4] = { "3", "2", "1", "VAI!" };
 	for (int k = 0; k < 4; k++) {
-		draw_play(canvas, &assets, n, count, &p, 0, 0, count_text[k], &scene);
+		draw_play(canvas, &assets, n, count, &p, 0, 0, count_text[k], &scene, cfg.player_only);
 		if (!show()) break;
 		xsdk_thread_sleep(600);
 	}
@@ -225,7 +229,7 @@ static const char *play(const Song *s)
 				}
 			}
 		}
-		draw_play(canvas, &assets, n, count, &p, now, held, !paused && now < rating_until ? rating : "", &scene);
+		draw_play(canvas, &assets, n, count, &p, now, held, !paused && now < rating_until ? rating : "", &scene, cfg.player_only);
 		if (paused) {
 			static const char *const options[3] = { "CONTINUAR", "REINICIAR", "SAIR DA MUSICA" };
 			draw_box(canvas, &assets, "PAUSA", options, 3, choice, 220);
@@ -339,6 +343,7 @@ int main(void)
 				if (hit & INPUT_GAMEPAD_X) cfg.gfx = (cfg.gfx + 1) % 3;
 				if (hit & INPUT_GAMEPAD_DPAD_LEFT) cfg.opt = (cfg.opt + 3) % 4;
 				if (hit & INPUT_GAMEPAD_DPAD_RIGHT) cfg.opt = (cfg.opt + 1) % 4;
+				if (hit & INPUT_GAMEPAD_Y) { cfg.player_only ^= 1; save_config(); ui_confirm_sound(); }
 			}
 			draw_title_menu(canvas, &assets, (int)(++ticks * 33), title_sel, title_page, &cfg);
 			if (!show()) break;
