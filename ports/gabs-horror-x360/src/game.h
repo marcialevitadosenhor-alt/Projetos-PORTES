@@ -318,7 +318,7 @@ static void draw_library_menu(uint32_t *c, const Assets *a, const LibraryEntry *
     }
     char line[64]; snprintf(line, sizeof line, "FASES VISIVEIS: %d / %d", visible, total);
     text(c, a, 270, 612, 0xFFFFD040, line);
-    text(c, a, 270, 646, 0xFFFFFFFF, "A: VOLTAR   B: FECHAR");
+    text(c, a, 270, 646, 0xFFFFFFFF, "B: FECHAR");
 }
 static void draw_menu(uint32_t *c, const Assets *a, int worlds, int sel, const Config *cfg, int ms, const char *info, const char *message)
 {
