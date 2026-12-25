@@ -264,6 +264,27 @@ static void world_update_camera(float *x, float *y, float *z, float *yaw, float 
 	}
 }
 
+/* Libera a propriedade completa de uma cena 3D. Centralizar a limpeza evita
+ * que caminhos de falha parcial deixem buffers da GPU ou a grade de colisao vivos. */
+static void world_release_scene(Chunk *chunks, uint32_t nchunks, XsdkTexture *tex,
+	uint32_t ntex, float *tri, FILE *f)
+{
+	/* Aguarda a GPU soltar os recursos antes de liberar memoria. */
+	xsdk_gpu_wait(xsdk_gpu_fence(), 1000);
+	for (uint32_t i = 0; i < nchunks; i++) {
+		if (chunks[i].pos) xsdk_gpu_free(chunks[i].pos);
+		if (chunks[i].attr) xsdk_gpu_free(chunks[i].attr);
+	}
+	for (uint32_t i = 0; i < ntex; i++) xsdk_texture_free(&tex[i]);
+	free(chunks);
+	free(tex);
+	free(tri);
+	free(grid.first);
+	free(grid.list);
+	memset(&grid, 0, sizeof grid);
+	if (f) fclose(f);
+}
+
 static const char *explore(const char *dir, const char *file, int gfx, int opt)
 {
 	char path[128];
@@ -360,16 +381,6 @@ static const char *explore(const char *dir, const char *file, int gfx, int opt)
 	}
 	result = 0;
 done:
-	// espera a GPU soltar os recursos antes de liberar
-	xsdk_gpu_wait(xsdk_gpu_fence(), 1000);
-	for (uint32_t i = 0; i < nchunks; i++) { xsdk_gpu_free(chunks[i].pos); xsdk_gpu_free(chunks[i].attr); }
-	for (uint32_t i = 0; i < ntex; i++) xsdk_texture_free(&tex[i]);
-	free(chunks);
-	free(tex);
-	free(tri);
-	free(grid.first);
-	free(grid.list);
-	memset(&grid, 0, sizeof grid);
-	fclose(f);
+	world_release_scene(chunks, nchunks, tex, ntex, tri, f);
 	return result;
 }
