@@ -451,7 +451,12 @@ def main():
                  if objs.get(i["name"], {}).get("type") in ("Scene3D::Model3DObject", "Scene3D::Cube3DObject")]
         # Cube3D-only layouts tambem sao fases 3D validas (nao descartar por falta de Model3D).
         if not three: continue
-        scene = Scene(256 if len(three) > 50 else 512)
+        # Cenas muito grandes precisam de um orçamento de textura menor no Xbox 360.
+        # Mantém geometria, colisões e objetos; reduz somente a resolução máxima
+        # das texturas de cenários com mais de 200 objetos 3D.
+        tex_budget = 128 if len(three) > 200 else (256 if len(three) > 50 else 512)
+        print(f"  orçamento de textura: {tex_budget}px ({len(three)} objetos 3D)")
+        scene = Scene(tex_budget)
         for o, inst in three:
             c = o["content"]
             name = o["name"]
