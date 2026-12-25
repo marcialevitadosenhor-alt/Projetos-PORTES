@@ -1,5 +1,6 @@
 // Cenas 3D (wN.scn, ver tools/convert_3d.py) na GPU Xenos, com camera livre.
 #include <math.h>
+#include "world_name.h"
 #include "gabs_shaders.h"
 #include "xsdk/gpu.h"
 #include "xsdk/kernel.h"
