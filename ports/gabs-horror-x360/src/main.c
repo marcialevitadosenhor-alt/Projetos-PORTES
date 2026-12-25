@@ -55,7 +55,7 @@ static void library_rebuild_assets(void) {
 }
 static int safe_mod_component(const char *s)
 {
-    if (!s || !*s || strlen(s) > 24 || !strcmp(s, ".") || !strcmp(s, "..")) return 0;
+    if (!s || !*s || strlen(s) > 47 || !strcmp(s, ".") || !strcmp(s, "..")) return 0;
     for (; *s; ++s)
         if (!( (*s >= 'a' && *s <= 'z') || (*s >= 'A' && *s <= 'Z') ||
                (*s >= '0' && *s <= '9') || *s == '-' || *s == '_' )) return 0;
