@@ -470,10 +470,11 @@ static void draw_background(uint32_t *c, const uint32_t *bg, int now)
 		for (int x = 0; x < n; x++) d[shift > 0 ? x : W - 1 - x] = s[shift > 0 ? 0 : W - 1];
 	}
 }
-static void draw_play(uint32_t *c, const Assets *a, const Note *n, int count, const Play *p, int now, unsigned held, const char *message, const Scene *scene, int player_only)
+static void draw_play_layer(uint32_t *c, const Assets *a, const Note *n, int count, const Play *p, int now, unsigned held, const char *message, const Scene *scene, int player_only, int with_background)
 {
 	static const uint32_t color[4] = { 0xFFC24B99, 0xFF00C0FF, 0xFF12FA05, 0xFFF9393F };
-	draw_background(c, scene && scene->bg.px ? scene->bg.px : a->stage.px, now);
+	if (with_background) draw_background(c, scene && scene->bg.px ? scene->bg.px : a->stage.px, now);
+	else memset(c, 0, W * H * sizeof *c);
 	if (scene) draw_chars(c, scene, now);
 	if (p->misses > fx_misses) fx_miss_at = now;
 	fx_misses = p->misses;
@@ -543,4 +544,15 @@ static void draw_play(uint32_t *c, const Assets *a, const Note *n, int count, co
 		blend(c, 930, 48, 150, 42, 0xFF9A0C0C, 210);
 		text(c, a, 944, 54, 0xFFFFFFFF, "ESQUIVA");
 	}
+}
+
+/* Camada transparente para composicao futura sobre o cenario 3D. */
+static void draw_play_overlay(uint32_t *c, const Assets *a, const Note *n, int count, const Play *p, int now, unsigned held, const char *message, const Scene *scene, int player_only)
+{
+	draw_play_layer(c, a, n, count, p, now, held, message, scene, player_only, 0);
+}
+
+static void draw_play(uint32_t *c, const Assets *a, const Note *n, int count, const Play *p, int now, unsigned held, const char *message, const Scene *scene, int player_only)
+{
+	draw_play_layer(c, a, n, count, p, now, held, message, scene, player_only, 1);
 }
