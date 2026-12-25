@@ -326,6 +326,8 @@ static const char *play(const Song *s)
 			expire(&p, n, count, now);
 			while (p.opponent_cursor < count && (int)n[p.opponent_cursor].t <= now) {
 				Note *note = &n[p.opponent_cursor++];
+				if (note->kind == NOTE_GF_SING)
+					sing(&scene, 0, note->lane, now, note->len);
 				if (!note->player && !note->done) {
 					note->done = 1;
 					sing(&scene, 1, note->lane, now, note->len);
