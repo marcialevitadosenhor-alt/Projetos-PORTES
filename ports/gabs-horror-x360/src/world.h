@@ -295,13 +295,13 @@ static const char *explore(const char *dir, const char *file, int gfx, int opt)
 	snprintf(path, sizeof path, "%s%s", dir, file);
 	FILE *f = fopen(path, "rb");
 	if (!f) return result;
-	if (fread(&head, sizeof head, 1, f) != 1 || memcmp(head.magic, "SCN1", 4) || head.ntex > 2048 || head.nchunks > 16384) goto done;
+	if (fread(&head, sizeof head, 1, f) != 1 || memcmp(head.magic, "SCN1", 4) || !head.ntex || !head.nchunks || head.ntex > 2048 || head.nchunks > 16384) goto done;
 	tex = calloc(head.ntex, sizeof *tex);
 	chunks = calloc(head.nchunks, sizeof *chunks);
 	if (!tex || !chunks) goto done;
 	for (; ntex < head.ntex; ntex++) {
 		uint32_t size[2];
-		if (fread(size, 4, 2, f) != 2 || size[0] > 1024 || size[1] > 1024) goto done;
+		if (fread(size, 4, 2, f) != 2 || !size[0] || !size[1] || size[0] > 1024 || size[1] > 1024) goto done;
 		uint32_t *texels = malloc((size_t)size[0] * size[1] * 4);
 		uint32_t levels = 1;
 		const uint32_t fsize[2] = { size[0], size[1] };
@@ -352,8 +352,12 @@ static const char *explore(const char *dir, const char *file, int gfx, int opt)
 	strcpy(path + strlen(path) - 3, "col");
 	FILE *cf = fopen(path, "rb");
 	if (cf) {
-		if (fread(&ntri, 4, 1, cf) != 1 || ntri > 600000 || fread(start, 4, 4, cf) != 4
-			|| !(tri = malloc((size_t)ntri * 36)) || fread(tri, 36, ntri, cf) != ntri) { free(tri); tri = 0; ntri = 0; }
+		if (fread(&ntri, 4, 1, cf) != 1 || ntri > 600000 || fread(start, 4, 4, cf) != 4) {
+			free(tri); tri = 0; ntri = 0;
+		} else if (ntri) {
+			tri = malloc((size_t)ntri * 36);
+			if (!tri || fread(tri, 36, ntri, cf) != ntri) { free(tri); tri = 0; ntri = 0; }
+		}
 		fclose(cf);
 	}
 	if (tri && !grid_build(tri, ntri)) { free(tri); tri = 0; }
