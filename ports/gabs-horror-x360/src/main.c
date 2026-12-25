@@ -19,6 +19,8 @@ static Assets assets;
 static Adpcm song;
 static volatile int stop, paused, ended;
 static Scene scene;
+static Scene menu_preview_scene;
+static int menu_preview_index = -2, menu_preview_mode = -1;
 static int world_ready;
 
 static void *feed(void *unused)
@@ -234,6 +236,21 @@ static void ui_tone(unsigned frequency, unsigned milliseconds)
 }
 static void ui_move_sound(void) { ui_tone(660, 42); }
 static void ui_confirm_sound(void) { ui_tone(880, 55); }
+
+static void refresh_menu_preview(int mode, int selected)
+{
+    if (menu_preview_mode == mode && menu_preview_index == selected) return;
+    menu_preview_mode = mode;
+    menu_preview_index = selected;
+    free_scene(&menu_preview_scene);
+    if (mode || selected < 0 || selected >= assets.count) return;
+    const Song *song = &assets.songs[selected];
+    if (song->scene >= 0) {
+        const char *dir = song->dir[0] ? song->dir : DATA_DIR;
+        if (!load_scene(&menu_preview_scene, dir, song->scene))
+            xsdk_log_write("menu: previa de cenario indisponivel para %s", song->name);
+    }
+}
 
 static int training;
 static int records[64];
@@ -542,13 +559,15 @@ int main(void)
 			}
 			old = pad();
 		}
+		refresh_menu_preview(mode, sel[mode]);
 		char info[40] = "LB/RB: pagina";
 		if (!mode) { int ri = assets.count > 0 ? library_original_index(&assets.songs[sel[0]]) : 0; snprintf(info, sizeof info, "RECORDE:%d %s", records[ri], training ? "[TREINO]" : "START:treino"); }
-		draw_menu(canvas, &assets, mode, sel[mode], &cfg, (int)(++ticks * 33), info, message ? message
-			: mode ? "A:abrir Y:musicas BACK:menu" : "A:jogar Y:3D B:gerenciar BACK:menu");
+		draw_selection_menu(canvas, &assets, mode, sel[mode], &cfg, (int)(++ticks * 33), info, message ? message
+			: mode ? "A:abrir Y:musicas BACK:menu" : "A:jogar Y:3D B:gerenciar BACK:menu", &menu_preview_scene);
 		if (!show()) break;
 	}
 shutdown:
+	free_scene(&menu_preview_scene);
 	xsdk_present_close();
 	if (world_ready) world_shutdown();
 	xsdk_gpu_close();
