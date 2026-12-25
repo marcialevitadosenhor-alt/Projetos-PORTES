@@ -231,6 +231,39 @@ static void world_camera_matrix(float *m, float x, float y, float z,
 	mul(m, m, translation);
 }
 
+/* Atualiza a camera e o deslocamento do jogador sem ler controles nem
+ * apresentar quadros. Pode ser chamado pelo loop principal da aplicacao. */
+static void world_update_camera(float *x, float *y, float *z, float *yaw, float *pitch,
+	float ext, const float *tri, float eye, int *walk, unsigned *buttons, const INPUT_STATE *in)
+{
+	*yaw -= 0.045f * axis(in->gamepad.thumb_rx);
+	*pitch += 0.035f * axis(in->gamepad.thumb_ry);
+	*pitch = *pitch > 1.5f ? 1.5f : *pitch < -1.5f ? -1.5f : *pitch;
+	const float speed = ext / 180 * (in->gamepad.buttons & INPUT_GAMEPAD_A ? 4 : 1);
+	const float side = speed * axis(in->gamepad.thumb_lx), ahead = speed * axis(in->gamepad.thumb_ly);
+	const float sy = sinf(*yaw), cy = cosf(*yaw), sp = sinf(*pitch), cp = cosf(*pitch);
+	if (in->gamepad.buttons & ~*buttons & INPUT_GAMEPAD_Y && tri) *walk ^= 1;
+	*buttons = in->gamepad.buttons;
+	if (*walk) {
+		float move[3] = { side * cy - ahead * sy, 0, -side * sy - ahead * cy };
+		for (int k = 0; k < 3; k += 2) {
+			if (move[k] == 0) continue;
+			float d[3] = { 0 };
+			d[k] = move[k] > 0 ? 1 : -1;
+			const float step = fabsf(move[k]);
+			const float o[3] = { *x, *y - eye * 0.45f, *z };
+			if (ray(tri, o, d, step + eye * 0.25f) >= step + eye * 0.25f) k ? (*z += move[k]) : (*x += move[k]);
+		}
+		const float o[3] = { *x, *y, *z }, down[3] = { 0, -1, 0 };
+		const float floor = ray(tri, o, down, eye * 6);
+		if (floor < eye * 6) *y += floor < eye ? eye - floor : -(floor - eye > 12 ? 12 : floor - eye);
+	} else {
+		*x += side * cy - ahead * sy * cp;
+		*z += -side * sy - ahead * cy * cp;
+		*y += ahead * sp + speed * (in->gamepad.right_trigger - in->gamepad.left_trigger) / 255.0f;
+	}
+}
+
 static const char *explore(const char *dir, const char *file, int gfx, int opt)
 {
 	char path[128];
@@ -316,32 +349,7 @@ static const char *explore(const char *dir, const char *file, int gfx, int opt)
 		INPUT_STATE in = { 0 };
 		XamInputGetState(0, 0, &in);
 		if (in.gamepad.buttons & INPUT_GAMEPAD_BACK) break;
-		yaw -= 0.045f * axis(in.gamepad.thumb_rx);
-		pitch += 0.035f * axis(in.gamepad.thumb_ry);
-		pitch = pitch > 1.5f ? 1.5f : pitch < -1.5f ? -1.5f : pitch;
-		const float speed = ext / 180 * (in.gamepad.buttons & INPUT_GAMEPAD_A ? 4 : 1);
-		const float side = speed * axis(in.gamepad.thumb_lx), ahead = speed * axis(in.gamepad.thumb_ly);
-		const float sy = sinf(yaw), cy = cosf(yaw), sp = sinf(pitch), cp = cosf(pitch);
-		if (in.gamepad.buttons & ~buttons & INPUT_GAMEPAD_Y && tri) walk ^= 1;
-		buttons = in.gamepad.buttons;
-		if (walk) {
-			float move[3] = { side * cy - ahead * sy, 0, -side * sy - ahead * cy };
-			for (int k = 0; k < 3; k += 2) { // um eixo por vez: desliza na parede
-				if (move[k] == 0) continue;
-				float d[3] = { 0 };
-				d[k] = move[k] > 0 ? 1 : -1;
-				const float radius = eye * 0.25f, step = fabsf(move[k]);
-				const float o[3] = { x, y - eye * 0.45f, z };
-				if (ray(tri, o, d, step + radius) >= step + radius) k ? (z += move[k]) : (x += move[k]);
-			}
-			const float o[3] = { x, y, z }, down[3] = { 0, -1, 0 };
-			const float floor = ray(tri, o, down, eye * 6);
-			if (floor < eye * 6) y += floor < eye ? eye - floor : -(floor - eye > 12 ? 12 : floor - eye);
-		} else {
-			x += side * cy - ahead * sy * cp;
-			z += -side * sy - ahead * cy * cp;
-			y += ahead * sp + speed * (in.gamepad.right_trigger - in.gamepad.left_trigger) / 255.0f;
-		}
+		world_update_camera(&x, &y, &z, &yaw, &pitch, ext, tri, eye, &walk, &buttons, &in);
 		float m[16];
 		world_camera_matrix(m, x, y, z, yaw, pitch, near, far);
 		if (!NT_SUCCESS(xsdk_present_begin(&address, 5000))) break;
