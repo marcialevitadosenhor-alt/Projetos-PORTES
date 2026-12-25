@@ -40,22 +40,66 @@ static void world_runtime_draw(WorldRuntime *w)
 	world_draw_chunks(m, w->camera.x, w->camera.y, w->camera.z, w->limit,
 		w->frame++, w->gfx, w->opt, w->chunks, w->nchunks, w->tex);
 }
-static XsdkShader world_vs, world_ps;
+
+/* Renderiza o mundo numa textura, depois combina a camada 2D com alfa real.
+ * O canvas e convertido para a ordem de bytes esperada pela textura Xenos. */
+static int world_composite_present(WorldRuntime *w, uint32_t *canvas, uint32_t address)
+{
+	if (!w || !canvas || !composite_ready) return 0;
+	for (int i = 0; i < W * H; i++) canvas[i] = __builtin_bswap32(canvas[i]);
+	xsdk_texture_upload_rows(&composite_overlay, 0, 0, H, canvas, W * 4);
+	xsdk_gpu_invalidate(composite_overlay.address, composite_overlay.size_bytes);
+
+	xsdk_gpu_set_target(W, H);
+	world_runtime_draw(w);
+	xsdk_gpu_resolve_texture(&composite_scene, 0xFF000000);
+
+	/* A resolve limpa o estado de desenho; cada passe configura tudo novamente. */
+	xsdk_gpu_set_target(W, H);
+	xsdk_gpu_set_shaders(&composite_vs, &composite_ps);
+	xsdk_built_shader_set_literals(&composite_vert);
+	xsdk_built_shader_set_literals(&composite_frag);
+	xsdk_gpu_set_texture(COMPOSITE_FRAG_SAMPLER_0_0, &composite_scene, &composite_sampler);
+	xsdk_gpu_set_texture(COMPOSITE_FRAG_SAMPLER_0_1, &composite_overlay, &composite_sampler);
+	xsdk_gpu_set_vertices(0, xsdk_gpu_address(composite_positions), 4 * 3 * sizeof(float));
+	xsdk_gpu_set_vertices(1, xsdk_gpu_address(composite_attributes), 4 * 3 * sizeof(uint32_t));
+	xsdk_gpu_draw(XSDK_PRIMITIVE_TRIANGLE_STRIP, 4);
+	xsdk_gpu_resolve(address, W, H, 0xFF000000);
+	return 1;
+}
+static XsdkShader world_vs, world_ps, composite_vs, composite_ps;
+static int composite_vs_loaded, composite_ps_loaded;
+static XsdkTexture composite_scene, composite_overlay;
+static int composite_scene_loaded, composite_overlay_loaded;
+static volatile uint32_t *composite_positions, *composite_attributes;
+static XsdkSamplerState composite_sampler;
+static int composite_ready;
+
+static void composite_write(volatile uint32_t *dst, const void *src, uint32_t bytes)
+{
+	for (uint32_t i = 0; i < bytes / 4; i++) {
+		uint32_t word;
+		memcpy(&word, (const uint8_t *)src + i * 4, 4);
+		dst[i] = word;
+	}
+	xsdk_gpu_invalidate(xsdk_gpu_address(dst), bytes);
+}
+
 static int world_vs_loaded, world_ps_loaded;
 static XsdkDepthStencilState world_depth;
 static XsdkSamplerState world_sampler[3]; // alto, ultra, extremo
 
 static void world_shutdown(void)
 {
-	/* A inicializacao pode falhar depois de carregar apenas um dos shaders. */
-	if (world_ps_loaded) {
-		xsdk_shader_free(&world_ps);
-		world_ps_loaded = 0;
-	}
-	if (world_vs_loaded) {
-		xsdk_shader_free(&world_vs);
-		world_vs_loaded = 0;
-	}
+	composite_ready = 0;
+	if (composite_attributes) { xsdk_gpu_free(composite_attributes); composite_attributes = 0; }
+	if (composite_positions) { xsdk_gpu_free(composite_positions); composite_positions = 0; }
+	if (composite_overlay_loaded) { xsdk_texture_free(&composite_overlay); composite_overlay_loaded = 0; }
+	if (composite_scene_loaded) { xsdk_texture_free(&composite_scene); composite_scene_loaded = 0; }
+	if (composite_ps_loaded) { xsdk_shader_free(&composite_ps); composite_ps_loaded = 0; }
+	if (composite_vs_loaded) { xsdk_shader_free(&composite_vs); composite_vs_loaded = 0; }
+	if (world_ps_loaded) { xsdk_shader_free(&world_ps); world_ps_loaded = 0; }
+	if (world_vs_loaded) { xsdk_shader_free(&world_vs); world_vs_loaded = 0; }
 }
 
 static int world_init(void)
@@ -81,6 +125,37 @@ static int world_init(void)
 			.address_u = XSDK_ADDRESS_WRAP, .address_v = XSDK_ADDRESS_WRAP };
 		xsdk_texture_sampler_state(&world_sampler[q], &sampler);
 	}
+	status = xsdk_shader_load(&composite_vs, composite_vert.container, composite_vert.container_bytes);
+	if (!NT_SUCCESS(status)) goto fail;
+	composite_vs_loaded = 1;
+	status = xsdk_shader_load(&composite_ps, composite_frag.container, composite_frag.container_bytes);
+	if (!NT_SUCCESS(status)) goto fail;
+	composite_ps_loaded = 1;
+	status = xsdk_shader_set_vertex_layout(&composite_vs, layout, 3, (const uint32_t[]){ 12, 12 });
+	if (!NT_SUCCESS(status)) goto fail;
+	status = xsdk_texture_create(&composite_scene, XSDK_FORMAT_A8R8G8B8, W, H, 1, true);
+	if (!NT_SUCCESS(status)) goto fail;
+	composite_scene_loaded = 1;
+	status = xsdk_texture_create(&composite_overlay, XSDK_FORMAT_A8R8G8B8, W, H, 1, true);
+	if (!NT_SUCCESS(status)) goto fail;
+	composite_overlay_loaded = 1;
+	composite_positions = xsdk_gpu_alloc(4 * 3 * sizeof(float));
+	composite_attributes = xsdk_gpu_alloc(4 * 3 * sizeof(uint32_t));
+	if (!composite_positions || !composite_attributes) goto fail;
+	static const float positions[4][3] = {
+		{ -1.0f,  1.0f, 0.0f }, { 1.0f,  1.0f, 0.0f },
+		{ -1.0f, -1.0f, 0.0f }, { 1.0f, -1.0f, 0.0f }
+	};
+	static const struct { float uv[2]; uint32_t color; } attributes[4] = {
+		{ { 0.0f, 0.0f }, 0xFFFFFFFF }, { { 1.0f, 0.0f }, 0xFFFFFFFF },
+		{ { 0.0f, 1.0f }, 0xFFFFFFFF }, { { 1.0f, 1.0f }, 0xFFFFFFFF }
+	};
+	composite_write(composite_positions, positions, sizeof positions);
+	composite_write(composite_attributes, attributes, sizeof attributes);
+	const XsdkSampler sampler = { .mag_filter = XSDK_FILTER_LINEAR, .min_filter = XSDK_FILTER_LINEAR,
+		.mip_filter = XSDK_FILTER_POINT, .address_u = XSDK_ADDRESS_CLAMP, .address_v = XSDK_ADDRESS_CLAMP };
+	xsdk_texture_sampler_state(&composite_sampler, &sampler);
+	composite_ready = 1;
 	return 1;
 fail:
 	world_shutdown();

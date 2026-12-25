@@ -271,6 +271,15 @@ static const char *play(const Song *s)
 	draw_menu(canvas, &assets, 0, (int)(s - assets.songs), &cfg, 0, "", "Carregando...");
 	show();
 	if (!load_scene(&scene, song_dir, s->scene)) xsdk_log_write("sem cena para %s", s->name);
+	WorldRuntime world = { 0 };
+	int world_loaded = 0;
+	if (s->world_file[0]) {
+		if (!world_ready || !world_load(&world, song_dir, s->world_file, cfg.gfx, cfg.opt)) {
+			result = "Falha ao carregar o cenario 3D da musica";
+			goto close_file;
+		}
+		world_loaded = 1;
+	}
 	pthread_t thread;
 	int finished = 0;
 	stop = paused = ended = 0;
@@ -279,8 +288,17 @@ static const char *play(const Song *s)
 	fx_opt = cfg.opt;
 	static const char *const count_text[4] = { "3", "2", "1", "VAI!" };
 	for (int k = 0; k < 4; k++) {
-		draw_play(canvas, &assets, n, count, &p, 0, 0, count_text[k], &scene, cfg.player_only);
-		if (!show()) break;
+		if (world_loaded) {
+			draw_play_overlay(canvas, &assets, n, count, &p, 0, 0, count_text[k], &scene, cfg.player_only);
+			uint32_t address;
+			if (!NT_SUCCESS(xsdk_present_begin(&address, 5000))) break;
+			const int presented = world_composite_present(&world, canvas, address);
+			xsdk_present_end();
+			if (!presented) break;
+		} else {
+			draw_play(canvas, &assets, n, count, &p, 0, 0, count_text[k], &scene, cfg.player_only);
+			if (!show()) break;
+		}
 		xsdk_thread_sleep(600);
 	}
 	if (!NT_SUCCESS(xsdk_audio_open(XSDK_AUDIO_FRAMES_AHEAD_MAX))) { result = "Falha no audio"; goto close_file; }
@@ -338,12 +356,21 @@ static const char *play(const Song *s)
 				}
 			}
 		}
-		draw_play(canvas, &assets, n, count, &p, now, held, !paused && now < rating_until ? rating : "", &scene, cfg.player_only);
+		if (world_loaded)
+			draw_play_overlay(canvas, &assets, n, count, &p, now, held, !paused && now < rating_until ? rating : "", &scene, cfg.player_only);
+		else
+			draw_play(canvas, &assets, n, count, &p, now, held, !paused && now < rating_until ? rating : "", &scene, cfg.player_only);
 		if (paused) {
 			static const char *const options[3] = { "CONTINUAR", "REINICIAR", "SAIR DA MUSICA" };
 			draw_box(canvas, &assets, "PAUSA", options, 3, choice, 220);
 		}
-		if (!show()) break;
+		if (world_loaded) {
+			uint32_t address;
+			if (!NT_SUCCESS(xsdk_present_begin(&address, 5000))) break;
+			const int presented = world_composite_present(&world, canvas, address);
+			xsdk_present_end();
+			if (!presented) break;
+		} else if (!show()) break;
 		if (training && p.health < 0.05f) p.health = 0.05f;
 		const int won = ended || now > (int)n[count - 1].t + n[count - 1].len + 3000;
 		if (p.health <= 0 || won) { finished = won && p.health > 0 ? 2 : 1; break; }
@@ -353,6 +380,7 @@ static const char *play(const Song *s)
 close_audio:
 	xsdk_audio_close();
 close_file:
+	if (world_loaded) world_free(&world);
 	fclose(song.f);
 	free(n);
 	if (finished) {
