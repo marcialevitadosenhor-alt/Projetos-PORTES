@@ -16,7 +16,7 @@ int main(int argc, char **argv)
 	Note *n = calloc((size_t)c, sizeof *n);
 	if (!n) return 2;
 	for (int i = 0; i < c; i++) {
-		if (fread(h, 1, 12, f) != 12 || h[6] > 3 || h[7] > NOTE_MAJIN || h[8] > 1) return 2;
+		if (fread(h, 1, 12, f) != 12 || h[6] > 3 || h[7] > NOTE_GF_SING || h[8] > 1) return 2;
 		n[i] = (Note){ be(h), h[4] << 8 | h[5], h[6], h[7], h[8], 0 };
 		if (i && n[i].t < n[i - 1].t) return 2;
 		want += n[i].player && !avoid(&n[i]);
