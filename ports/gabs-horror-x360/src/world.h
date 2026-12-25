@@ -46,22 +46,6 @@ static void composite_write(volatile uint32_t *dst, const void *src, uint32_t by
 	xsdk_gpu_invalidate(xsdk_gpu_address(dst), bytes);
 }
 
-
-static void world_runtime_update(WorldRuntime *w, const INPUT_STATE *in)
-{
-	world_update_camera(&w->camera, w->tri, w->eye, &w->walk, &w->buttons, in);
-}
-
-static void world_runtime_draw(WorldRuntime *w)
-{
-	float m[16];
-	world_camera_matrix(m, &w->camera);
-	world_draw_chunks(m, w->camera.x, w->camera.y, w->camera.z, w->limit,
-		w->frame++, w->gfx, w->opt, w->chunks, w->nchunks, w->tex);
-}
-
-/* Renderiza o mundo numa textura, depois combina a camada 2D com alfa real.
- * O canvas e convertido para a ordem de bytes esperada pela textura Xenos. */
 static int world_composite_present(WorldRuntime *w, uint32_t *canvas, uint32_t address)
 {
 	if (!w || !canvas || !composite_ready) return 0;
@@ -86,6 +70,25 @@ static int world_composite_present(WorldRuntime *w, uint32_t *canvas, uint32_t a
 	xsdk_gpu_resolve(address, W, H, 0xFF000000);
 	return 1;
 }
+
+
+
+
+static void world_runtime_update(WorldRuntime *w, const INPUT_STATE *in)
+{
+	world_update_camera(&w->camera, w->tri, w->eye, &w->walk, &w->buttons, in);
+}
+
+static void world_runtime_draw(WorldRuntime *w)
+{
+	float m[16];
+	world_camera_matrix(m, &w->camera);
+	world_draw_chunks(m, w->camera.x, w->camera.y, w->camera.z, w->limit,
+		w->frame++, w->gfx, w->opt, w->chunks, w->nchunks, w->tex);
+}
+
+/* Renderiza o mundo numa textura, depois combina a camada 2D com alfa real.
+ * O canvas e convertido para a ordem de bytes esperada pela textura Xenos. */
 
 static int world_vs_loaded, world_ps_loaded;
 static XsdkDepthStencilState world_depth;
