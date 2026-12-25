@@ -28,6 +28,25 @@ typedef struct {
 	unsigned buttons, frame;
 } WorldRuntime;
 
+static XsdkShader world_vs, world_ps, composite_vs, composite_ps;
+static int composite_vs_loaded, composite_ps_loaded;
+static XsdkTexture composite_scene, composite_overlay;
+static int composite_scene_loaded, composite_overlay_loaded;
+static volatile uint32_t *composite_positions, *composite_attributes;
+static XsdkSamplerState composite_sampler;
+static int composite_ready;
+
+static void composite_write(volatile uint32_t *dst, const void *src, uint32_t bytes)
+{
+	for (uint32_t i = 0; i < bytes / 4; i++) {
+		uint32_t word;
+		memcpy(&word, (const uint8_t *)src + i * 4, 4);
+		dst[i] = word;
+	}
+	xsdk_gpu_invalidate(xsdk_gpu_address(dst), bytes);
+}
+
+
 static void world_runtime_update(WorldRuntime *w, const INPUT_STATE *in)
 {
 	world_update_camera(&w->camera, w->tri, w->eye, &w->walk, &w->buttons, in);
@@ -66,23 +85,6 @@ static int world_composite_present(WorldRuntime *w, uint32_t *canvas, uint32_t a
 	xsdk_gpu_draw(XSDK_PRIMITIVE_TRIANGLE_STRIP, 4);
 	xsdk_gpu_resolve(address, W, H, 0xFF000000);
 	return 1;
-}
-static XsdkShader world_vs, world_ps, composite_vs, composite_ps;
-static int composite_vs_loaded, composite_ps_loaded;
-static XsdkTexture composite_scene, composite_overlay;
-static int composite_scene_loaded, composite_overlay_loaded;
-static volatile uint32_t *composite_positions, *composite_attributes;
-static XsdkSamplerState composite_sampler;
-static int composite_ready;
-
-static void composite_write(volatile uint32_t *dst, const void *src, uint32_t bytes)
-{
-	for (uint32_t i = 0; i < bytes / 4; i++) {
-		uint32_t word;
-		memcpy(&word, (const uint8_t *)src + i * 4, 4);
-		dst[i] = word;
-	}
-	xsdk_gpu_invalidate(xsdk_gpu_address(dst), bytes);
 }
 
 static int world_vs_loaded, world_ps_loaded;
