@@ -6,7 +6,7 @@
 #define W 1280
 #define H 720
 typedef struct { int w, h; uint32_t *px; } Image;
-typedef struct { char name[48], audio[32]; int scene; } Song;
+typedef struct { char name[48], audio[32], chart[48]; int scene; } Song;
 typedef struct { int x, y; Image im; } Frame;
 typedef struct { int n, fps; Frame *f; } Anim;
 typedef struct { Image bg; Anim anim[3][5]; int lane[3], start[3], until[3]; } Scene; // gf, oponente, jogador
@@ -58,8 +58,14 @@ static int load_assets(Assets *a, const char *dir)
 	snprintf(line, sizeof line, "%ssongs.txt", dir);
 	FILE *f = fopen(line, "rb");
 	if (!f) return 0;
-	while (a->count < 64 && fgets(line, sizeof line, f))
-		if (sscanf(line, "%47[^|]|%31[^|]|%d", a->songs[a->count].name, a->songs[a->count].audio, &a->songs[a->count].scene) == 3) a->count++;
+	while (a->count < 64 && fgets(line, sizeof line, f)) {
+		Song *s = &a->songs[a->count];
+		int fields = sscanf(line, "%47[^|]|%31[^|]|%d|%47[^\\r\\n]", s->name, s->audio, &s->scene, s->chart);
+		if (fields >= 3) {
+			if (fields < 4) snprintf(s->chart, sizeof s->chart, "%s", s->name);
+			a->count++;
+		}
+	}
 	fclose(f);
 	snprintf(line, sizeof line, "%sworlds.txt", dir);
 	f = fopen(line, "rb");
