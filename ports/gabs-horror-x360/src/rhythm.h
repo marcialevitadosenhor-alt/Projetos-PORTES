@@ -58,7 +58,7 @@ static inline void play_init_song(Play *p, int termination)
 {
 	play_init(p);
 	p->termination = !!termination;
-	if (p->termination) play_set_multipliers(p, 2.175f, 1.085f);
+	if (p->termination) play_set_multipliers(p, 1.288f, 1.051f);
 }
 static inline void play_set_multipliers(Play *p, float loss, float gain)
 {
