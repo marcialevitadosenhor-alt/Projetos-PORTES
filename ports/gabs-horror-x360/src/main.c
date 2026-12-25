@@ -1,5 +1,6 @@
 // Gabs Horror 3D, Xbox 360: menu de musicas e jogo de ritmo.
 #include <pthread.h>
+#include <dirent.h>
 #include "adpcm.h"
 #include "game.h"
 #include "world.h"
@@ -51,6 +52,57 @@ static int library_original_index(const Song *song) { for (int i = 0; i < all_so
 static void library_rebuild_assets(void) {
     assets.count = 0;
     for (int i = 0; i < all_song_count; ++i) if (!library_entries[i].hidden && assets.count < 64) assets.songs[assets.count++] = all_songs[i];
+}
+static int safe_mod_component(const char *s)
+{
+    if (!s || !*s || strlen(s) > 40 || !strcmp(s, ".") || !strcmp(s, "..")) return 0;
+    for (; *s; ++s)
+        if (!( (*s >= 'a' && *s <= 'z') || (*s >= 'A' && *s <= 'Z') ||
+               (*s >= '0' && *s <= '9') || *s == '-' || *s == '_' )) return 0;
+    return 1;
+}
+/* Mods externos: mods/<categoria>/active/<id>/songs.txt + WAV/CHR/cenas no mesmo diretorio. */
+static void load_folder_mods(void)
+{
+    DIR *root = opendir("game:\\mods");
+    struct dirent *category;
+    if (!root) return;
+    while ((category = readdir(root)) != NULL && assets.count < 64) {
+        char category_path[128], active_path[160];
+        if (category->d_type != DT_DIR || !safe_mod_component(category->d_name)) continue;
+        snprintf(category_path, sizeof category_path, "game:\\mods\\%s", category->d_name);
+        snprintf(active_path, sizeof active_path, "%s\\active", category_path);
+        DIR *active = opendir(active_path);
+        struct dirent *mod;
+        if (!active) continue;
+        while ((mod = readdir(active)) != NULL && assets.count < 64) {
+            char mod_path[192], manifest[224], line[160];
+            FILE *f;
+            if (mod->d_type != DT_DIR || !safe_mod_component(mod->d_name)) continue;
+            snprintf(mod_path, sizeof mod_path, "%s\\%s\\", active_path, mod->d_name);
+            snprintf(manifest, sizeof manifest, "%ssongs.txt", mod_path);
+            f = fopen(manifest, "rb");
+            if (!f) continue;
+            while (assets.count < 64 && fgets(line, sizeof line, f)) {
+                Song candidate = {0};
+                int fields = sscanf(line, "%47[^|]|%31[^|]|%d|%47[^\r\n]",
+                                    candidate.name, candidate.audio, &candidate.scene, candidate.chart);
+                if (fields < 3 || candidate.scene < 0 || candidate.scene > 999 ||
+                    !safe_mod_component(candidate.audio)) continue;
+                if (fields < 4) snprintf(candidate.chart, sizeof candidate.chart, "%s", candidate.name);
+                if (!safe_mod_component(candidate.chart) || !candidate.name[0]) continue;
+                int duplicate = 0;
+                for (int i = 0; i < assets.count; ++i)
+                    if (!strcmp(assets.songs[i].name, candidate.name)) { duplicate = 1; break; }
+                if (duplicate) continue;
+                snprintf(candidate.dir, sizeof candidate.dir, "%s", mod_path);
+                assets.songs[assets.count++] = candidate;
+            }
+            fclose(f);
+        }
+        closedir(active);
+    }
+    closedir(root);
 }
 static void library_init(void) {
     all_song_count = assets.count;
@@ -179,11 +231,12 @@ static const char RESTART[] = "";
 
 static const char *play(const Song *s)
 {
-	char path[128];
+	char path[192];
+	const char *song_dir = s->dir[0] ? s->dir : DIR;
 	int count = 0;
-	snprintf(path, sizeof path, DIR "%s.chr", s->chart[0] ? s->chart : s->name);
+	snprintf(path, sizeof path, "%s%s.chr", song_dir, s->chart[0] ? s->chart : s->name);
 	Note *n = load_chart(path, &count);
-	snprintf(path, sizeof path, DIR "%s.wav", s->audio);
+	snprintf(path, sizeof path, "%s%s.wav", song_dir, s->audio);
 	if (!n || !adpcm_open(&song, path)) { free(n); return "Falha ao carregar musica"; }
 	const char *result = "Musica interrompida";
 	Play p;
@@ -193,7 +246,7 @@ static const char *play(const Song *s)
 		if (n[i].len > p.max_hold_ms) p.max_hold_ms = n[i].len;
 	draw_menu(canvas, &assets, 0, (int)(s - assets.songs), &cfg, 0, "", "Carregando...");
 	show();
-	if (!load_scene(&scene, DIR, s->scene)) xsdk_log_write("sem cena para %s", s->name);
+	if (!load_scene(&scene, song_dir, s->scene)) xsdk_log_write("sem cena para %s", s->name);
 	pthread_t thread;
 	int finished = 0;
 	stop = paused = ended = 0;
@@ -324,7 +377,8 @@ int main(void)
 		snprintf(why, sizeof why, "Arquivo faltando ou cortado: data\\%s", load_missing);
 		return fail(why, 0);
 	}
-	xsdk_log_write("recursos ok: %d musicas, %d cenas 3D", assets.count, assets.nworlds);
+	load_folder_mods();
+	xsdk_log_write("recursos ok: %d musicas (incluindo mods), %d cenas 3D", assets.count, assets.nworlds);
 	uint32_t width = 0, height = 0;
 	NTSTATUS status = xsdk_gpu_open();
 	if (!NT_SUCCESS(status)) return fail("Falha ao abrir a GPU", status);
