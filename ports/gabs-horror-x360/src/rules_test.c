@@ -37,6 +37,10 @@ int main(void)
 	assert(near(p.health, 0.2f));
 	p = tap(NOTE_NORMAL, 0, 1.0f, 2.0f);
 	assert(p.hits == 1 && p.score == 350 && near(p.health, 0.54f));
+	// O catalogo pode prefixar o titulo do mod; Termination deve continuar reconhecida.
+	assert(play_name_contains("Fanon Chara - Termination", "termination"));
+	assert(play_name_contains("TERMINATION", "Termination"));
+	assert(!play_name_contains("Fanon Chara - Termination Remix", "terminationx"));
 	// Inicializacao real da musica deve aplicar os multiplicadores do evento normal.
 	play_init_song(&p, 1);
 	assert(p.termination && near(p.loss_multiplier, 2.175f) && near(p.gain_multiplier, 1.085f));
