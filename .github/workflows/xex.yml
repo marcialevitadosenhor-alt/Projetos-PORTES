@@ -3,6 +3,11 @@ on:
   push:
     paths: ['ports/gabs-horror-x360/**', '.github/workflows/xex.yml']
   workflow_dispatch:
+    inputs:
+      fanon_zip_url:
+        description: "URL HTTPS pública do ZIP Vs Fanon Chara V3"
+        required: false
+        type: string
 concurrency:
   group: gabs-horror-x360-${{ github.ref }}
   cancel-in-progress: true
@@ -34,7 +39,20 @@ jobs:
           sudo apt-get update -qq
       - if: steps.tc.outputs.cache-hit != 'true'
         run: sh ports/gabs-horror-x360/tools/toolchain.sh "$PWD/../xsdk"
-      - run: |
+      - name: Download optional Fanon Chara V3 source
+        if: inputs.fanon_zip_url != ''
+        env:
+          FANON_ZIP_URL: ${{ inputs.fanon_zip_url }}
+        run: |
+          case "$FANON_ZIP_URL" in
+            https://*) curl --fail --location --retry 3 --output /tmp/fanon-chara-v3.zip "$FANON_ZIP_URL" ;;
+            *) echo "ERRO: a URL do mod precisa usar HTTPS"; exit 1 ;;
+          esac
+          test -s /tmp/fanon-chara-v3.zip
+      - name: Build Xbox 360 package
+        env:
+          GABS_FNF_CHARA_ZIP: ${{ inputs.fanon_zip_url != '' && '/tmp/fanon-chara-v3.zip' || '' }}
+        run: |
           sudo apt-get install -y -qq cmake ninja-build p7zip-full ffmpeg python3-pil python3-numpy glslang-tools
           cat "Gabs Horror 3D.7z."* > /tmp/g.7z
           7z x -y -o/tmp/game /tmp/g.7z > /dev/null
