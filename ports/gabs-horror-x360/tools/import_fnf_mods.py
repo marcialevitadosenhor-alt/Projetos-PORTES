@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Convert standard FNF charts and OGG audio into Gabs CHR1 + IMA ADPCM WAV."""
-import argparse, json, pathlib, re, struct, subprocess, tempfile, zipfile
+import argparse, hashlib, json, pathlib, re, struct, subprocess, tempfile, zipfile
 
 MAX_NOTES = 20000
 REC = struct.Struct(">IHBBB3x")
@@ -108,7 +108,10 @@ def main():
                 blob, error = extract_chart(z, source)
                 folder = pathlib.PurePosixPath(source).parent.name
                 stem = pathlib.PurePosixPath(source).stem
-                slug = re.sub(r"[^a-z0-9_-]+","-", "fnf-"+game+"-"+folder+"-"+stem).strip("-").lower()[:30]
+                modtag = "sx" if game == "sonic-exe" else "fc"
+                folder_tag = re.sub(r"[^a-z0-9]+", "-", folder.lower()).strip("-")[:8]
+                unique = hashlib.sha1(source.encode("utf-8")).hexdigest()[:8]
+                slug = f"fnf-{modtag}-{folder_tag}-{unique}"[:30]
                 item = {"id":slug,"source_chart":source}
                 if error:
                     item.update(status="manual",reason=error)
