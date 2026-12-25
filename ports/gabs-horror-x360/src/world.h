@@ -186,7 +186,7 @@ static int visible(const float *m, const float *lo, const float *hi)
 
 /* Desenha apenas a geometria da cena no alvo GPU ja ativo. Separado do loop de exploracao
  * para permitir reutilizar o mesmo passe num loop externo (por exemplo, a partida musical). */
-static void world_draw_chunks(const float *m, float x, float y, float z, unsigned frame,
+static void world_draw_chunks(const float *m, float x, float y, float z, float limit, unsigned frame,
 	int gfx, int opt, Chunk *chunks, uint32_t nchunks, XsdkTexture *tex)
 {
 	xsdk_gpu_set_depth_stencil(&world_depth);
@@ -336,11 +336,7 @@ static const char *explore(const char *dir, const char *file, int gfx, int opt)
 		if (!NT_SUCCESS(xsdk_present_begin(&address, 5000))) break;
 		xsdk_gpu_set_target(W, H);
 		xsdk_gpu_set_target(W, H);
-		xsdk_gpu_set_shaders(&world_vs, &world_ps);
-		xsdk_built_shader_set_literals(&world_vert);
-		xsdk_built_shader_set_literals(&world_frag);
-		xsdk_gpu_set_vertex_constants(WORLD_VERT_PUSH, m, WORLD_VERT_PUSH_REGISTERS);
-		world_draw_chunks(m, x, y, z, frame, gfx, opt, chunks, nchunks, tex);
+		world_draw_chunks(m, x, y, z, limit, frame, gfx, opt, chunks, nchunks, tex);
 		xsdk_gpu_resolve(address, W, H, 0xFF000000);
 		xsdk_present_end();
 	}
