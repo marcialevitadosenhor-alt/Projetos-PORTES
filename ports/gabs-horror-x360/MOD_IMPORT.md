@@ -11,7 +11,7 @@ A integracao ativa inclui somente **Vs Fanon Chara V3**. Vs Sonic.EXE foi cancel
 - Converte charts padrao Kade/Psych para CHR1 com registros de 12 bytes.
 - Separa nome exibido e ID do chart, gerando IDs unicos curtos para o catalogo do Xbox.
 - Extrai Inst.ogg e Voices.ogg quando disponivel, mistura as vozes com a instrumental e converte para WAV IMA ADPCM estereo 48 kHz, bloco de 256 bytes, formato lido pelo runtime.
-- Gera `fnf-*.chr`, `fnf-*.wav`, `mods_songs.txt` e `mods_manifest.json`.
+- Gera `fnf-*.chr`, `fnf-*.wav`, `songs.txt` e `mods_manifest.json` diretamente em `mods/fnf/active/vs-fanon-chara-v3/`.
 - Tipos conhecidos Hurt Note, Suicide, Muddle e Majin sao mapeados para os tipos nativos correspondentes. Tipos proprios como Static, GF Sing, StaticAlt, Alt Anim Note, NOTE_karma, NOTE_hate e mini knife ficam identificados no manifesto para reimplementacao.
 
 ## Validacao local do Fanon Chara
@@ -22,7 +22,7 @@ A integracao ativa inclui somente **Vs Fanon Chara V3**. Vs Sonic.EXE foi cancel
 - Uma faixa com vozes foi decodificada e o WAV resultante confirmou formato IMA ADPCM, 2 canais, 48 kHz e bloco de 256 bytes.
 
 ## Integracao no runtime
-O catalogo aceita quatro campos: nome exibido, base do audio, numero da cena e ID do chart. O build adiciona as faixas importadas a `songs.txt`; as musicas usam o palco padrao enquanto os stages especificos nao forem convertidos.
+O scanner do XEX procura `mods/<categoria>/active/<id>/songs.txt`. O importador grava o manifesto de quatro campos (nome exibido, base do audio, numero da cena e ID do chart), mais WAV e CHR no mesmo diretorio ativo. O build copia a estrutura de pastas e, quando o ZIP local e fornecido, preenche `mods/fnf/active/vs-fanon-chara-v3/`. As musicas usam o palco padrao (`scene=-1`) enquanto os stages especificos nao forem convertidos.
 
 Para incluir somente o Fanon Chara no build:
 ```sh
