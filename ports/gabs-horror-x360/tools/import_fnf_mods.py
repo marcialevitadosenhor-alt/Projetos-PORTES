@@ -108,7 +108,7 @@ def main():
                 blob, error = extract_chart(z, source)
                 folder = pathlib.PurePosixPath(source).parent.name
                 stem = pathlib.PurePosixPath(source).stem
-                slug = re.sub(r"[^a-z0-9_-]+","-", "fnf-"+game+"-"+folder+"-"+stem).strip("-").lower()[:72]
+                slug = re.sub(r"[^a-z0-9_-]+","-", "fnf-"+game+"-"+folder+"-"+stem).strip("-").lower()[:30]
                 item = {"id":slug,"source_chart":source}
                 if error:
                     item.update(status="manual",reason=error)
