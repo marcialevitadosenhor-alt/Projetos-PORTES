@@ -8,6 +8,7 @@
 #include "xsdk/texture.h"
 
 typedef struct { int tex, frames, verts; float fps; volatile uint32_t *pos, *attr; float lo[3], hi[3]; } Chunk;
+typedef struct { float x, y, z, yaw, pitch, near, far; } WorldCamera;
 static XsdkShader world_vs, world_ps;
 static int world_vs_loaded, world_ps_loaded;
 static XsdkDepthStencilState world_depth;
@@ -217,15 +218,14 @@ static void world_draw_chunks(const float *m, float x, float y, float z, float l
 
 /* Matriz de camera independente do loop de input/apresentacao. O mesmo calculo
  * pode ser chamado pelo explorador ou pelo loop principal da partida. */
-static void world_camera_matrix(float *m, float x, float y, float z,
-	float yaw, float pitch, float near, float far)
+static void world_camera_matrix(float *m, const WorldCamera *camera)
 {
-	const float fy = 1.0f / tanf(0.5f), fz = far / (near - far);
-	float projection[16] = { fy * H / W, 0, 0, 0, 0, fy, 0, 0, 0, 0, fz, -1, 0, 0, near * fz, 0 };
-	const float cp = cosf(pitch), sp = sinf(pitch), cy = cosf(yaw), sy = sinf(yaw);
+	const float fy = 1.0f / tanf(0.5f), fz = camera->far / (camera->near - camera->far);
+	float projection[16] = { fy * H / W, 0, 0, 0, 0, fy, 0, 0, 0, 0, fz, -1, 0, 0, camera->near * fz, 0 };
+	const float cp = cosf(camera->pitch), sp = sinf(camera->pitch), cy = cosf(camera->yaw), sy = sinf(camera->yaw);
 	const float rx[16] = { 1, 0, 0, 0, 0, cp, -sp, 0, 0, sp, cp, 0, 0, 0, 0, 1 };
 	const float ry[16] = { cy, 0, sy, 0, 0, 1, 0, 0, -sy, 0, cy, 0, 0, 0, 0, 1 };
-	const float translation[16] = { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -x, -y, -z, 1 };
+	const float translation[16] = { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -camera->x, -camera->y, -camera->z, 1 };
 	mul(m, projection, rx);
 	mul(m, m, ry);
 	mul(m, m, translation);
@@ -341,8 +341,10 @@ static const char *explore(const char *dir, const char *file, int gfx, int opt)
 			}
 		if (!(c->attr = read_gpu(f, (size_t)c->verts * 12))) { xsdk_gpu_free(c->pos); goto done; }
 	}
-	float x = head.cam[0], y = head.cam[1], z = head.cam[2], yaw = head.cam[3], pitch = head.cam[4];
-	const float ext = head.cam[5], near = ext / 300 > 8 ? 8 : ext / 300, far = ext * 4;
+	WorldCamera camera = { .x = head.cam[0], .y = head.cam[1], .z = head.cam[2], .yaw = head.cam[3], .pitch = head.cam[4] };
+	const float ext = head.cam[5];
+	camera.near = ext / 300 > 8 ? 8 : ext / 300;
+	camera.far = ext * 4;
 	const float limit = opt == 3 ? 2500 : opt == 2 ? 4500 : 1e30f; // distancia de desenho
 	// colisao e ponto de partida (wN.col), se a cena tiver
 	float start[4] = { 0 };
@@ -358,7 +360,7 @@ static const char *explore(const char *dir, const char *file, int gfx, int opt)
 	if (tri && !grid_build(tri, ntri)) { free(tri); tri = 0; }
 	int walk = tri != 0;
 	const float eye = start[3];
-	if (walk) x = start[0], y = start[1], z = start[2], pitch = 0;
+	if (walk) camera.x = start[0], camera.y = start[1], camera.z = start[2], camera.pitch = 0;
 	unsigned buttons = 0;
 	uint32_t address;
 	// limpa profundidade antes do primeiro quadro
@@ -370,12 +372,12 @@ static const char *explore(const char *dir, const char *file, int gfx, int opt)
 		INPUT_STATE in = { 0 };
 		XamInputGetState(0, 0, &in);
 		if (in.gamepad.buttons & INPUT_GAMEPAD_BACK) break;
-		world_update_camera(&x, &y, &z, &yaw, &pitch, ext, tri, eye, &walk, &buttons, &in);
+		world_update_camera(&camera.x, &camera.y, &camera.z, &camera.yaw, &camera.pitch, ext, tri, eye, &walk, &buttons, &in);
 		float m[16];
-		world_camera_matrix(m, x, y, z, yaw, pitch, near, far);
+		world_camera_matrix(m, &camera);
 		if (!NT_SUCCESS(xsdk_present_begin(&address, 5000))) break;
 		xsdk_gpu_set_target(W, H);
-		world_draw_chunks(m, x, y, z, limit, frame, gfx, opt, chunks, nchunks, tex);
+		world_draw_chunks(m, camera.x, camera.y, camera.z, limit, frame, gfx, opt, chunks, nchunks, tex);
 		xsdk_gpu_resolve(address, W, H, 0xFF000000);
 		xsdk_present_end();
 	}
