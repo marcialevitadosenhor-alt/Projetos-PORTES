@@ -8,7 +8,7 @@
 #define W 1280
 #define H 720
 typedef struct { int w, h; uint32_t *px; } Image;
-typedef struct { char name[48], audio[32], chart[48], world_file[16]; int scene; char dir[96]; } Song;
+typedef struct { char name[48], audio[32], chart[48], world_file[16]; int scene; char dir[128]; } Song;
 typedef struct { int x, y; Image im; } Frame;
 typedef struct { int n, fps; Frame *f; } Anim;
 typedef struct { Image bg; Anim anim[3][5]; int lane[3], start[3], until[3]; } Scene; // gf, oponente, jogador
