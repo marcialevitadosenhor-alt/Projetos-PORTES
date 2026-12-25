@@ -145,9 +145,9 @@ def main():
                 _, audio, _, chart = line.split("|")
                 for filename in (audio + ".wav", chart + ".chr"):
                     (out / filename).write_bytes(probe.read(filename))
-            (out / "songs.txt").write_text("\\n".join(lines) + "\\n", encoding="utf-8")
+            (out / "songs.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
             manifest = {"format":"GABS_MODS_V1","note_format":"CHR1","record_bytes":REC.size,"mods":[{"id":"fanon-chara","source_archive":pathlib.Path(args.chara).name,"charts":charts}],"converted_chart_count":13}
-            (out / "mods_manifest.json").write_text(json.dumps(manifest,ensure_ascii=False,indent=2)+"\\n",encoding="utf-8")
+            (out / "mods_manifest.json").write_text(json.dumps(manifest,ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
             print("Pacote Fanon convertido validado e instalado:",len(charts),"faixas")
             return
     manifest = {"format":"GABS_MODS_V1","note_format":"CHR1","record_bytes":REC.size,
