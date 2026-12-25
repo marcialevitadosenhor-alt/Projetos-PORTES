@@ -47,6 +47,7 @@ static Config cfg = { 1, 1, 0, 0 };
 static Song all_songs[64];
 static LibraryEntry library_entries[64];
 static int all_song_count, library_selected;
+static int library_original_index(const Song *song) { for (int i = 0; i < all_song_count; ++i) if (!strcmp(all_songs[i].name, song->name)) return i; return 0; }
 static void library_rebuild_assets(void) {
     assets.count = 0;
     for (int i = 0; i < all_song_count; ++i) if (!library_entries[i].hidden && assets.count < 64) assets.songs[assets.count++] = all_songs[i];
@@ -161,16 +162,16 @@ static void load_records(void)
 	int score;
 	while (fgets(line, sizeof line, f))
 		if (sscanf(line, "%47[^|]|%d", name, &score) == 2)
-			for (int i = 0; i < assets.count; i++)
-				if (!strcmp(name, assets.songs[i].name)) records[i] = score;
+			for (int i = 0; i < all_song_count; i++)
+				if (!strcmp(name, all_songs[i].name)) records[i] = score;
 	fclose(f);
 }
 static void save_records(void)
 {
 	FILE *f = fopen(RECORDS, "wb");
 	if (!f) { xsdk_log_write("sem permissao para gravar recordes"); return; }
-	for (int i = 0; i < assets.count; i++)
-		if (records[i]) fprintf(f, "%s|%d\n", assets.songs[i].name, records[i]);
+	for (int i = 0; i < all_song_count; i++)
+		if (records[i]) fprintf(f, "%s|%d\n", all_songs[i].name, records[i]);
 	fclose(f);
 }
 
@@ -276,7 +277,7 @@ close_file:
 	fclose(song.f);
 	free(n);
 	if (finished) {
-		const int i = (int)(s - assets.songs), record = !training && finished == 2 && p.score > records[i];
+		const int i = library_original_index(s), record = !training && finished == 2 && p.score > records[i];
 		if (record) { records[i] = p.score; save_records(); }
 		draw_results(canvas, &assets, s->name, &p, finished == 2, record, training);
 		unsigned old_b = pad();
@@ -404,8 +405,8 @@ int main(void)
 		if (hit & INPUT_GAMEPAD_RIGHT_THUMB) cfg.offset = cfg.offset >= 100 ? -100 : cfg.offset + 10;
 		if (memcmp(&before, &cfg, sizeof cfg)) save_config();
 		if (hit & INPUT_GAMEPAD_START) training ^= 1;
-		if (hit & INPUT_GAMEPAD_LEFT_SHOULDER) sel[mode] = sel[mode] >= 12 ? sel[mode] - 12 : 0;
-		if (hit & INPUT_GAMEPAD_RIGHT_SHOULDER) sel[mode] = sel[mode] + 12 < count ? sel[mode] + 12 : count - 1;
+		if (count > 0 && (hit & INPUT_GAMEPAD_LEFT_SHOULDER)) sel[mode] = sel[mode] >= 12 ? sel[mode] - 12 : 0;
+		if (count > 0 && (hit & INPUT_GAMEPAD_RIGHT_SHOULDER)) sel[mode] = sel[mode] + 12 < count ? sel[mode] + 12 : count - 1;
 		if (count > 0 && (hit & INPUT_GAMEPAD_DPAD_UP)) sel[mode] = (sel[mode] + count - 1) % count;
 		if (count > 0 && (hit & INPUT_GAMEPAD_DPAD_DOWN)) sel[mode] = (sel[mode] + 1) % count;
 		if (count > 0 && (hit & INPUT_GAMEPAD_A)) {
@@ -419,7 +420,7 @@ int main(void)
 			old = pad();
 		}
 		char info[40] = "LB/RB: pagina";
-		if (!mode) snprintf(info, sizeof info, "RECORDE:%d %s", records[sel[0] < 0 || sel[0] >= 64 ? 0 : sel[0]], training ? "[TREINO]" : "START:treino");
+		if (!mode) { int ri = assets.count > 0 ? library_original_index(&assets.songs[sel[0]]) : 0; snprintf(info, sizeof info, "RECORDE:%d %s", records[ri], training ? "[TREINO]" : "START:treino"); }
 		draw_menu(canvas, &assets, mode, sel[mode], &cfg, (int)(++ticks * 33), info, message ? message
 			: mode ? "A:abrir Y:musicas BACK:menu" : "A:jogar Y:3D B:gerenciar BACK:menu");
 		if (!show()) break;
