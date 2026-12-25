@@ -50,6 +50,8 @@ class ImporterTests(unittest.TestCase):
         self.assertEqual(fourth[:5], (1600, 0, 2, 6, 1))
         self.assertEqual(fifth[:5], (1800, 0, 3, 6, 1))
         self.assertEqual(meta["unsupported_note_types"], ["Static"])
+        self.assertEqual(meta["custom_note_types"]["Static"], 1)
+        self.assertEqual(sum(meta["custom_note_types"][name] for name in meta["unsupported_note_types"]), 1)
 
     def test_full_import_writes_runtime_folder_manifest(self):
         chart = {
