@@ -11,7 +11,7 @@ Objetivo: completar o porte nativo de Xbox 360 preservando integralmente a vers�
 ## Lacunas da auditoria
 - [ ] Extrair e catalogar eventos GDevelop do pacote original, incluindo code12.js, data.js e eventos por cena.
 - [ ] Implementar LossMultiplier e newLossMultiplier conforme ordem, limites e transições originais.
-- [ ] Implementar HealthDrain e regras de dano/vida do original.
+- [ ] Implementar HealthDrain e regras de dano/vida do original. Auditoria de `code12.js`: a variável inicia em 0; Termination define `HealthDrain=0.014625`; o evento `newDadDrainHealthValue` substitui o valor pelo argumento numérico, exceto quando recebe `skip`. O ponto de aplicação e a unidade/periodicidade do dreno ainda precisam ser localizados antes de portar.
 - [ ] Completar a esquiva QT: R3 agora aciona a janela de 222 ms apenas em Termination e exibe o indicador; ainda faltam animação `hey`, áudio original e proteção da fila real de impactos.
 - [ ] Implementar eventos e transições de câmera por cena.
 - [ ] Integrar regras reais das cenas 3D: objetos dinâmicos, inimigos, objetivos, interações, luzes e sprites 3D.
