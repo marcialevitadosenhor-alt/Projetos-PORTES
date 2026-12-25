@@ -41,13 +41,15 @@ static inline int play_name_contains(const char *name, const char *needle)
 	if (!name || !needle || !*needle) return 0;
 	for (; *name; name++) {
 		const char *a = name, *b = needle;
-		while (*a && *b) {
+		int matched = 1;
+		while (*b) {
+			if (!*a) { matched = 0; break; }
 			unsigned char ca = (unsigned char)*a++, cb = (unsigned char)*b++;
 			if (ca >= 'A' && ca <= 'Z') ca = (unsigned char)(ca + ('a' - 'A'));
 			if (cb >= 'A' && cb <= 'Z') cb = (unsigned char)(cb + ('a' - 'A'));
-			if (ca != cb) break;
+			if (ca != cb) { matched = 0; break; }
 		}
-		if (!*b) return 1;
+		if (matched) return 1;
 	}
 	return 0;
 }
