@@ -307,8 +307,10 @@ static void draw_library_menu(uint32_t *c, const Assets *a, const LibraryEntry *
     big_text(c, a, 68, 0xFFFF4040, 2, "GERENCIAR FASES");
     text(c, a, 270, 116, 0xFFFFD040, "X: OCULTAR/RESTAURAR   Y: MOSTRAR TODAS");
     int visible = 0;
-    for (int i = 0; i < total; ++i) {
-        int y = 158 + (i % 12) * 36;
+    int first = selected / 12 * 12;
+    int last = first + 12 < total ? first + 12 : total;
+    for (int i = first; i < last; ++i) {
+        int y = 158 + (i - first) * 36;
         if (i == selected) { rect(c, 250, y - 3, 780, 32, 0xFFC0101A); rect(c, 250, y - 3, 8, 32, 0xFFFF5050); }
         text(c, a, 274, y, entries[i].hidden ? 0xFF777777 : 0xFFFFFFFF, entries[i].hidden ? "[OCULTA]" : "[VISIVEL]");
         text(c, a, 430, y, i == selected ? 0xFFFFD0D0 : 0xFFC8A8A8, entries[i].name);
