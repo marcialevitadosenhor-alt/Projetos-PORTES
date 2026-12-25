@@ -18,6 +18,7 @@ static uint32_t canvas[W * H] __attribute__((aligned(16)));
 static Assets assets;
 static Adpcm song;
 static volatile int stop, paused, ended;
+static volatile unsigned audio_queued;
 static Scene scene;
 static Scene menu_preview_scene;
 static int menu_preview_index = -2, menu_preview_mode = -1;
@@ -32,13 +33,17 @@ static void *feed(void *unused)
 		float *out;
 		if (!NT_SUCCESS(xsdk_audio_next_frame(100, &out))) continue;
 		memset(out, 0, XSDK_AUDIO_FRAME_FLOATS * sizeof *out);
+		int eof = 0;
 		for (int i = 0; i < XSDK_AUDIO_FRAME_SAMPLES; i++) {
 			int16_t s[2];
-			if (!adpcm_next(&song, s)) { ended = 1; break; }
+			if (!adpcm_next(&song, s)) { eof = 1; break; }
 			out[XSDK_AUDIO_FRONT_LEFT * XSDK_AUDIO_FRAME_SAMPLES + i] = s[0] / 32768.0f;
 			out[XSDK_AUDIO_FRONT_RIGHT * XSDK_AUDIO_FRAME_SAMPLES + i] = s[1] / 32768.0f;
 		}
 		xsdk_audio_queue_frame();
+		++audio_queued;
+		/* EOF so vale depois que o ultimo bloco entrou na fila de reproducao. */
+		if (eof) ended = 1;
 	}
 	return 0;
 }
@@ -322,6 +327,7 @@ static const char *play(const Song *s)
 	pthread_t thread;
 	int finished = 0;
 	stop = paused = ended = 0;
+	audio_queued = 0;
 	// contagem regressiva antes da musica
 	fx_reset();
 	fx_opt = cfg.opt;
@@ -396,6 +402,8 @@ static const char *play(const Song *s)
 					sing(&scene, 1, note->lane, now, note->len);
 				}
 			}
+			} else {
+			last = now; /* nao acumula hold enquanto o audio esta pausado */
 		}
 		if (world_loaded && !paused) {
 			/* Analógicos e gatilhos controlam a câmera; botões ficam fora para não roubar notas. */
@@ -418,7 +426,7 @@ static const char *play(const Song *s)
 			if (!presented) break;
 		} else if (!show()) break;
 		if (training && p.health < 0.05f) p.health = 0.05f;
-		const int won = ended || now > (int)n[count - 1].t + n[count - 1].len + 3000;
+		const int won = audio_queue_drained(ended, (unsigned)stats.played, audio_queued) || now > (int)n[count - 1].t + n[count - 1].len + 3000;
 		if (p.health <= 0 || won) { finished = won && p.health > 0 ? 2 : 1; break; }
 	}
 	stop = 1;
@@ -526,10 +534,12 @@ title_menu:
 		if (title_page != 0) {
 			if (hit & (INPUT_GAMEPAD_BACK | INPUT_GAMEPAD_B | INPUT_GAMEPAD_START)) title_page = 0;
 			if (title_page == 1) {
+				const Config before = cfg;
 				if (hit & INPUT_GAMEPAD_X) cfg.gfx = (cfg.gfx + 1) % 3;
 				if (hit & INPUT_GAMEPAD_DPAD_LEFT) cfg.opt = (cfg.opt + 3) % 4;
 				if (hit & INPUT_GAMEPAD_DPAD_RIGHT) cfg.opt = (cfg.opt + 1) % 4;
-				if (hit & INPUT_GAMEPAD_Y) { cfg.player_only ^= 1; save_config(); ui_confirm_sound(); }
+				if (hit & INPUT_GAMEPAD_Y) { cfg.player_only ^= 1; ui_confirm_sound(); }
+				if (memcmp(&before, &cfg, sizeof cfg)) save_config();
 			}
 			draw_title_menu(canvas, &assets, (int)(++ticks * 33), title_sel, title_page, &cfg);
 			if (!show()) break;
@@ -547,8 +557,10 @@ title_menu:
         }
         if (hit & INPUT_GAMEPAD_B) { library_page = 1; library_selected = 0; message = 0; continue; }
 		// direcional segurado continua andando
-		held_frames = b & (INPUT_GAMEPAD_DPAD_UP | INPUT_GAMEPAD_DPAD_DOWN) ? held_frames + 1 : 0;
-		if (held_frames > 14 && held_frames % 3 == 0) hit |= b & (INPUT_GAMEPAD_DPAD_UP | INPUT_GAMEPAD_DPAD_DOWN);
+		const unsigned nav_mask = INPUT_GAMEPAD_DPAD_UP | INPUT_GAMEPAD_DPAD_DOWN |
+			INPUT_GAMEPAD_DPAD_LEFT | INPUT_GAMEPAD_DPAD_RIGHT;
+		held_frames = b & nav_mask ? held_frames + 1 : 0;
+		if (held_frames > 14 && held_frames % 3 == 0) hit |= b & nav_mask;
 		const int count = mode ? assets.nworlds : assets.count;
 		if (hit & INPUT_GAMEPAD_BACK) { title_page = 0; goto title_menu; }
 		if (hit & INPUT_GAMEPAD_Y && assets.nworlds && world_ready) { mode ^= 1; message = 0; continue; }

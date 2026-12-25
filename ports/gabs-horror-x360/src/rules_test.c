@@ -116,6 +116,11 @@ int main(void)
 	assert(!dodge_start(&p, 1221) && !dodge_start(&p, 1222) && !dodge_start(&p, 1323));
 	assert(dodge_start(&p, 1324));
 	assert(p.dodge_until == 1546 && p.dodge_cooldown_until == 1648);
+	/* EOF nao significa que o ultimo bloco ja saiu pelos alto-falantes. */
+	assert(!audio_queue_drained(0, 100, 100));
+	assert(!audio_queue_drained(1, 99, 100));
+	assert(audio_queue_drained(1, 100, 100));
+	assert(audio_queue_drained(1, 120, 100));
 	puts("regras ok");
 	return 0;
 }

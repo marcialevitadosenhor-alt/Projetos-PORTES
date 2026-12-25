@@ -34,6 +34,11 @@ static inline int dodge_covers_impact(const Play *p, int impact_due_ms)
 {
 	return p->dodge_started_ms >= 0 && impact_due_ms >= p->dodge_started_ms && impact_due_ms <= p->dodge_until;
 }
+/* EOF do decoder so conclui a faixa quando todos os blocos foram reproduzidos. */
+static inline int audio_queue_drained(int ended, unsigned played, unsigned queued)
+{
+	return ended && played >= queued;
+}
 static inline void play_set_multipliers(Play *p, float loss, float gain);
 // Identifica o nome sem depender do prefixo usado pelo catalogo de mods.
 static inline int play_name_contains(const char *name, const char *needle)
