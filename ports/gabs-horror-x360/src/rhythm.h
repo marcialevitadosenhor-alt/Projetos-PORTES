@@ -80,7 +80,9 @@ static inline const char *press(Play *p, Note *n, int count, int lane, int now)
 	if (!best) return 0;
 	best->done = 1;
 	if (avoid(best)) {
-		hurt(p, best->kind == NOTE_SUICIDE ? 0.0275f : best->kind == NOTE_MUDDLE ? 0.035f : p->termination ? 0.024f : 0.15f);
+		// A esquiva tambem neutraliza o dano de armadilhas cujo Due cai na janela QT.
+		if (!dodge_covers_impact(p, (int)best->t))
+			hurt(p, best->kind == NOTE_SUICIDE ? 0.0275f : best->kind == NOTE_MUDDLE ? 0.035f : p->termination ? 0.024f : 0.15f);
 		if (best->kind == NOTE_MUDDLE) p->score -= 10;
 		p->misses++;
 		return "EVITE!";
