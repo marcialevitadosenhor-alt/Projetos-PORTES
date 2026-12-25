@@ -57,6 +57,18 @@ int main(void)
 	assert(p.expire_cursor == 3 && p.misses == 3);
 	expire(&p, misses, 3, 2000);
 	assert(p.expire_cursor == 3 && p.misses == 3);
+	// Esquiva protege o dano de um miss cujo instante de impacto cai na janela QT.
+	Note dodge_miss = { .t = 1100, .player = 1 };
+	play_init(&p);
+	assert(dodge_start(&p, 1000));
+	expire(&p, &dodge_miss, 1, 1300);
+	assert(p.misses == 1 && near(p.health, 0.5f));
+	// Fora da janela, o mesmo miss aplica dano normalmente.
+	dodge_miss = (Note){ .t = 999, .player = 1 };
+	play_init(&p);
+	assert(dodge_start(&p, 1000));
+	expire(&p, &dodge_miss, 1, 1300);
+	assert(p.misses == 1 && near(p.health, 0.46f));
 	// Holds so consultam a janela de duracao maxima e mantem ganho proporcional ao tempo.
 	Note held_note = { .t = 100, .len = 400, .lane = 0, .player = 1, .done = 2 };
 	play_init(&p);
