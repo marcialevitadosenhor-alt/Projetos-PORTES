@@ -37,10 +37,11 @@ int main(void)
 	// Valores registrados no evento normal de Termination em code12.js.
 	p = tap(NOTE_HURT, 0, 2.175f, 1.085f);
 	assert(near(p.health, 0.17375f));
-	const int good[] = { NOTE_NORMAL, NOTE_MAJIN };
+	const int good[] = { NOTE_NORMAL, NOTE_MAJIN, NOTE_NO_ANIM };
 	for (int i = 0; i < 2; i++) {
 		p = tap(good[i], 0, 1.0f, 1.0f);
 		assert(p.hits == 1 && p.score == 350 && near(p.health, 0.52f));
+		if (good[i] == NOTE_NO_ANIM) assert(p.last_note_kind == NOTE_NO_ANIM);
 	}
 	// Busca binaria deve limitar a janela de julgamento sem perder notas proximas.
 	Note sorted[] = {
