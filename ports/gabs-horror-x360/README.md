@@ -38,19 +38,13 @@ Original: GDevelop (JavaScript, PixiJS/Three.js) em Electron. Nao ha codigo nati
 - O evento original confirma que a esquiva so pode ser acionada em `Termination`, com gameplay pronto, fora de Botplay, por Space ou `SpacePressed`. No porte, R3 foi adotado como equivalente de Space no controle Xbox; o indicador `ESQUIVA` aparece durante os 222 ms e respeita os 102 ms de recarga.
 - Ainda pendem a animacao original `hey`, o audio `qt_dodge01.ogg` e a conexao com a fila real de impactos (`Pending`/`ImpactCursor`), portanto a esquiva ainda nao evita dano real no jogo. O dreno continuo tambem segue pendente ate confirmar sua unidade e ponto de aplicacao no evento original.
 
-## Mods Friday Night Funkin' — importacao inicial (24/12/2026)
-- ZIPs recebidos e validados: Vs Sonic.Exe Final e Vs Fanon Chara V3.
-- Inventario de charts padrao: 11 no Sonic.EXE e 13 no Fanon Chara.
-- Adicionado `tools/import_fnf_mods.py`: converte charts padrao para CHR1 e gera `data/mods_manifest.json`.
-- `build.sh` aceita os ZIPs por `GABS_FNF_SONIC_ZIP` e `GABS_FNF_CHARA_ZIP`; charts importados tambem passam pelo simulador de regressao.
-- **Ainda nao e uma integracao jogavel:** os charts importados nao estao no menu nem ligados ao audio; OGG/vozes, sprites, personagens, cenarios, videos, Lua/HScript, eventos customizados e shaders ainda precisam de conversao/implementacao. Nenhum dos dois mods foi validado no console.
-- Detalhes e comando de build: `MOD_IMPORT.md`.
-
-## Mods Friday Night Funkin' — conversao inicial (25/12/2026)
-- Fanon Chara ZIP validado: 13 charts / 28.192 notas convertidos para CHR1; 12 charts passaram na simulacao automatica. Musophobia impossible gera aviso por densidade de notas (190 nao acertadas no teste a 16 ms).
-- Audio Inst + Voices (quando existe) e convertido por FFmpeg para WAV IMA ADPCM estereo 48 kHz, formato lido pelo runtime. 13 faixas convertidas em teste local (~135 MB).
-- O catalogo agora aceita nome de exibicao separado do ID de chart; `songs.txt` pode incluir as musicas adicionais e o palco padrao e usado enquanto o stage original nao for convertido.
-- Sonic.EXE permanece bloqueado: o ZIP recebido nao tem diretorio central, entao precisa ser reenviado. Personagens, sprites, stages, videos e scripts Lua/HScript ainda nao foram portados. Nenhum teste no Xbox 360 foi feito.
+## Mods Friday Night Funkin' — importacao em andamento (25/12/2026)
+- Fanon Chara ZIP validado: 13 charts / 28.192 notas convertidos para CHR1; 12 passaram na simulacao. Musophobia impossible gera aviso por densidade/empilhamento (190 notas nao acertadas no teste de 16 ms).
+- 13 faixas OGG do Fanon convertidas localmente para WAV IMA ADPCM estereo 48 kHz; Inst e Voices sao misturadas quando ambas existem (~135 MB no total).
+- O catalogo aceita nome de exibicao separado do ID do chart e o build adiciona as faixas importadas a `songs.txt`; palco padrao ate converter os stages especificos.
+- Tipos nativos Hurt Note/Suicide/Muddle/Majin sao mapeados. Tipos proprios como Static, GF Sing, NOTE_karma, NOTE_hate e mini knife ficam listados para reimplementacao.
+- Sonic.EXE ainda nao foi processado: o ZIP recebido esta sem diretorio central e precisa ser reenviado.
+- Personagens, sprites, stages, videos, shaders, cutscenes e Lua/HScript ainda pendentes. Nenhum teste fisico no Xbox 360 foi feito.
 - Detalhes: `MOD_IMPORT.md`.
 
 ## Onde parou / proximos passos
