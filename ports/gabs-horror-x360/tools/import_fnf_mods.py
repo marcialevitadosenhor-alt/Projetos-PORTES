@@ -61,17 +61,26 @@ def chart_paths(z):
         and re.search(r"/[^/]+/[^/]+\.json$", "/" + n.lower().lstrip("/"))
         and not n.lower().endswith(("/meta.json", "/events.json", "/dialogue.json")))
 
-def audio_members(z, folder):
+def audio_members(z, folder, stem=None):
     prefix = "/mods/vs fanoncharav3/songs/"
-    base = prefix + folder.lower() + "/"
-    found = {}
-    for n in z.namelist():
-        low = "/" + n.lower().lstrip("/")
-        if base in low:
-            leaf = low.rsplit("/", 1)[-1]
-            if leaf in ("inst.ogg", "voices.ogg"):
-                found[leaf] = n
-    return found
+    # Alguns charts alternativos ficam em data/<song>/, mas o audio usa
+    # uma pasta propria com o nome do chart (ex.: best-friends-old).
+    candidates = [folder]
+    if stem and stem.lower() != folder.lower():
+        candidates.append(stem)
+    names = z.namelist()
+    for candidate in candidates:
+        base = prefix + candidate.lower() + "/"
+        found = {}
+        for n in names:
+            low = "/" + n.lower().lstrip("/")
+            if base in low:
+                leaf = low.rsplit("/", 1)[-1]
+                if leaf in ("inst.ogg", "voices.ogg"):
+                    found[leaf] = n
+        if found.get("inst.ogg"):
+            return found
+    return {}
 
 def convert_audio(z, members, output):
     inst = members.get("inst.ogg")
@@ -128,7 +137,7 @@ def main():
                 chart_path.write_bytes(blob)
                 item["note_count"] = struct.unpack(">I", blob[4:8])[0]
                 item.update(note_meta)
-                members = audio_members(z, folder)
+                members = audio_members(z, folder, stem)
                 audio_path = out / (slug + ".wav")
                 ok, audio_error = convert_audio(z, members, audio_path)
                 if ok:
