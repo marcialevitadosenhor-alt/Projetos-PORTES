@@ -176,6 +176,8 @@ end:
 	fclose(f);
 	return n;
 }
+/* Ativado somente ao desenhar a camada 2D transparente da partida. */
+static int transparent_canvas;
 static void rect(uint32_t *c, int x, int y, int w, int h, uint32_t color)
 {
 	for (int j = y < 0 ? 0 : y; j < y + h && j < H; j++)
@@ -187,15 +189,29 @@ static void sprite(uint32_t *c, const Image *im, int sx, int sy, int w, int h, i
 		if (y + j < 0 || y + j >= H) continue;
 		for (int i = 0; i < w; i++) {
 			if (x + i < 0 || x + i >= W) continue;
-			uint32_t s = im->px[(sy + j) * im->w + sx + i], a = s >> 24;
+			uint32_t s = im->px[(sy + j) * im->w + sx + i], a = (s >> 24) * (tint >> 24) / 255;
 			if (!a) continue;
-			if (a == 255 && tint == 0xFFFFFFFF) { c[(y + j) * W + x + i] = s; continue; }
-			uint32_t *d = &c[(y + j) * W + x + i], out = 0xFF000000;
-			for (int k = 0; k < 24; k += 8) {
-				uint32_t v = (s >> k & 255) * (tint >> k & 255) / 255;
-				out |= (v * a + (*d >> k & 255) * (255 - a)) / 255 << k;
+			uint32_t *d = &c[(y + j) * W + x + i];
+			if (a == 255) { *d = (s & 0x00FFFFFF) | 0xFF000000; continue; }
+			if (transparent_canvas) {
+				const uint32_t da = *d >> 24;
+				const uint32_t oa = a + (da * (255 - a) + 127) / 255;
+				uint32_t out = oa << 24;
+				for (int k = 0; k < 24; k += 8) {
+					const uint32_t sc = (s >> k & 255) * (tint >> k & 255) / 255;
+					const uint32_t dc = *d >> k & 255;
+					const uint32_t premul = sc * a + (dc * da * (255 - a) + 127) / 255;
+					out |= (oa ? (premul + oa / 2) / oa : 0) << k;
+				}
+				*d = out;
+			} else {
+				uint32_t out = 0xFF000000;
+				for (int k = 0; k < 24; k += 8) {
+					uint32_t v = (s >> k & 255) * (tint >> k & 255) / 255;
+					out |= (v * a + (*d >> k & 255) * (255 - a)) / 255 << k;
+				}
+				*d = out;
 			}
-			*d = out;
 		}
 	}
 }
@@ -450,11 +466,24 @@ static void fx_hit(int lane, int now, int big)
 }
 static void blend(uint32_t *c, int x, int y, int w, int h, uint32_t color, unsigned a)
 {
-	const uint32_t rb = (color & 0xFF00FF) * a, g = (color & 0x00FF00) * a;
+	if (a > 255) a = 255;
 	for (int j = y < 0 ? 0 : y; j < y + h && j < H; j++)
 		for (int i = x < 0 ? 0 : x; i < x + w && i < W; i++) {
 			uint32_t *d = &c[j * W + i];
-			*d = 0xFF000000 | (((*d & 0xFF00FF) * (256 - a) + rb) >> 8 & 0xFF00FF) | (((*d & 0x00FF00) * (256 - a) + g) >> 8 & 0x00FF00);
+			if (transparent_canvas) {
+				const uint32_t da = *d >> 24;
+				const uint32_t oa = a + (da * (255 - a) + 127) / 255;
+				uint32_t out = oa << 24;
+				for (int k = 0; k < 24; k += 8) {
+					const uint32_t sc = color >> k & 255, dc = *d >> k & 255;
+					const uint32_t premul = sc * a + (dc * da * (255 - a) + 127) / 255;
+					out |= (oa ? (premul + oa / 2) / oa : 0) << k;
+				}
+				*d = out;
+			} else {
+				const uint32_t rb = (color & 0xFF00FF) * a, g = (color & 0x00FF00) * a;
+				*d = 0xFF000000 | (((*d & 0xFF00FF) * (256 - a) + rb) >> 8 & 0xFF00FF) | (((*d & 0x00FF00) * (256 - a) + g) >> 8 & 0x00FF00);
+			}
 		}
 }
 static void draw_background(uint32_t *c, const uint32_t *bg, int now)
@@ -549,7 +578,9 @@ static void draw_play_layer(uint32_t *c, const Assets *a, const Note *n, int cou
 /* Camada transparente para composicao futura sobre o cenario 3D. */
 static void draw_play_overlay(uint32_t *c, const Assets *a, const Note *n, int count, const Play *p, int now, unsigned held, const char *message, const Scene *scene, int player_only)
 {
+	transparent_canvas = 1;
 	draw_play_layer(c, a, n, count, p, now, held, message, scene, player_only, 0);
+	transparent_canvas = 0;
 }
 
 static void draw_play(uint32_t *c, const Assets *a, const Note *n, int count, const Play *p, int now, unsigned held, const char *message, const Scene *scene, int player_only)
