@@ -106,11 +106,20 @@ static void upload_mips(XsdkTexture *t, uint32_t *p, uint32_t w, uint32_t h, uin
 
 // colisao: triangulos soltos; raio de o na direcao d, devolve a distancia ou max.
 #define GN 96
+#define WORLD_GRID_MAX_REFS (4u * 1024u * 1024u)
 static struct { float x, z, sx, sz; int *first, *list; } grid;
+static void grid_release(void)
+{
+	free(grid.first);
+	free(grid.list);
+	memset(&grid, 0, sizeof grid);
+}
 static int cell_of(float v, float min, float size) { const int i = (int)((v - min) / size); return i < 0 ? 0 : i >= GN ? GN - 1 : i; }
-// Indexa os triangulos por celula da planta: os raios sao curtos e so olham as celulas que cruzam.
+// Indexa os triangulos por celula da planta, com limite de memoria e rollback em falhas.
 static int grid_build(const float *tri, int count)
 {
+	grid_release();
+	if (!tri || count <= 0 || count > 600000) return 0;
 	float lo[2] = { 1e30f, 1e30f }, hi[2] = { -1e30f, -1e30f };
 	for (int i = 0; i < count * 3; i++)
 		for (int k = 0; k < 2; k++) {
@@ -120,26 +129,34 @@ static int grid_build(const float *tri, int count)
 		}
 	grid.x = lo[0]; grid.z = lo[1];
 	grid.sx = (hi[0] - lo[0]) / GN + 1; grid.sz = (hi[1] - lo[1]) / GN + 1;
-	int *first = calloc(GN * GN + 1, sizeof *first), total = 0;
-	if (!first) return 0;
-	grid.first = first;
-	for (int pass = 0; pass < 2; pass++) {
-		for (int i = count - 1; i >= 0; i--) {
-			const float *t = tri + i * 9;
-			const int x0 = cell_of(fminf(t[0], fminf(t[3], t[6])), grid.x, grid.sx), x1 = cell_of(fmaxf(t[0], fmaxf(t[3], t[6])), grid.x, grid.sx);
-			const int z0 = cell_of(fminf(t[2], fminf(t[5], t[8])), grid.z, grid.sz), z1 = cell_of(fmaxf(t[2], fmaxf(t[5], t[8])), grid.z, grid.sz);
-			for (int z = z0; z <= z1; z++)
-				for (int x = x0; x <= x1; x++) {
-					if (!pass) first[z * GN + x]++, total++;
-					else grid.list[--first[z * GN + x]] = i;
-				}
-		}
-		if (!pass) {
-			for (int k = 1; k <= GN * GN; k++) first[k] += first[k - 1];
-			if (!(grid.list = malloc((size_t)total * sizeof *grid.list))) return 0;
-		}
+	grid.first = calloc(GN * GN + 1, sizeof *grid.first);
+	if (!grid.first) goto fail;
+	uint32_t total = 0;
+	for (int i = count - 1; i >= 0; i--) {
+		const float *t = tri + (size_t)i * 9;
+		const int x0 = cell_of(fminf(t[0], fminf(t[3], t[6])), grid.x, grid.sx), x1 = cell_of(fmaxf(t[0], fmaxf(t[3], t[6])), grid.x, grid.sx);
+		const int z0 = cell_of(fminf(t[2], fminf(t[5], t[8])), grid.z, grid.sz), z1 = cell_of(fmaxf(t[2], fmaxf(t[5], t[8])), grid.z, grid.sz);
+		for (int z = z0; z <= z1; z++)
+			for (int x = x0; x <= x1; x++) {
+				if (++total > WORLD_GRID_MAX_REFS) goto fail;
+				grid.first[z * GN + x]++;
+			}
+	}
+	for (int k = 1; k <= GN * GN; k++) grid.first[k] += grid.first[k - 1];
+	grid.list = malloc((size_t)total * sizeof *grid.list);
+	if (!grid.list) goto fail;
+	for (int i = count - 1; i >= 0; i--) {
+		const float *t = tri + (size_t)i * 9;
+		const int x0 = cell_of(fminf(t[0], fminf(t[3], t[6])), grid.x, grid.sx), x1 = cell_of(fmaxf(t[0], fmaxf(t[3], t[6])), grid.x, grid.sx);
+		const int z0 = cell_of(fminf(t[2], fminf(t[5], t[8])), grid.z, grid.sz), z1 = cell_of(fmaxf(t[2], fmaxf(t[5], t[8])), grid.z, grid.sz);
+		for (int z = z0; z <= z1; z++)
+			for (int x = x0; x <= x1; x++)
+				grid.list[--grid.first[z * GN + x]] = i;
 	}
 	return 1;
+fail:
+	grid_release();
+	return 0;
 }
 static float ray(const float *all, const float *o, const float *d, float max)
 {
