@@ -7,18 +7,19 @@ typedef struct {
 	float loss_multiplier, gain_multiplier;
 	int termination;
 	int max_hold_ms, expire_cursor, opponent_cursor;
-	int dodge_until, dodge_cooldown_until;
+	int dodge_started_ms, dodge_until, dodge_cooldown_until;
 } Play; // health 0..1; multiplicadores vêm dos eventos da música
 enum { NOTE_NORMAL, NOTE_HURT, NOTE_SUICIDE, NOTE_MUDDLE, NOTE_MAJIN, HIT_WINDOW = 160 };
 // Armadilhas: Hurt, Suicide e Muddle nao devem ser tocadas.
 static inline int avoid(const Note *n) { return n->kind == NOTE_HURT || n->kind == NOTE_SUICIDE || n->kind == NOTE_MUDDLE; }
-static inline void play_init(Play *p) { *p = (Play){ .health = 0.5f, .loss_multiplier = 1.0f, .gain_multiplier = 1.0f, .dodge_until = -1, .dodge_cooldown_until = 0 }; }
+static inline void play_init(Play *p) { *p = (Play){ .health = 0.5f, .loss_multiplier = 1.0f, .gain_multiplier = 1.0f, .dodge_started_ms = -1, .dodge_until = -1, .dodge_cooldown_until = 0 }; }
 // QT: 0.222 s de esquiva + 0.102 s de recarga, medidos no relogio da musica.
 #define DODGE_DURATION_MS 222
 #define DODGE_COOLDOWN_MS 102
 static inline int dodge_start(Play *p, int song_time_ms)
 {
 	if (song_time_ms < 0 || song_time_ms < p->dodge_until || song_time_ms < p->dodge_cooldown_until) return 0;
+	p->dodge_started_ms = song_time_ms;
 	p->dodge_until = song_time_ms + DODGE_DURATION_MS;
 	p->dodge_cooldown_until = p->dodge_until + DODGE_COOLDOWN_MS;
 	return 1;
@@ -30,7 +31,7 @@ static inline int dodge_active(const Play *p, int song_time_ms)
 // O evento original protege somente impactos cujo Due cai dentro da janela.
 static inline int dodge_covers_impact(const Play *p, int impact_due_ms)
 {
-	return p->dodge_until >= 0 && impact_due_ms <= p->dodge_until;
+	return p->dodge_started_ms >= 0 && impact_due_ms >= p->dodge_started_ms && impact_due_ms <= p->dodge_until;
 }
 static inline void play_set_multipliers(Play *p, float loss, float gain);
 // Valores do evento normal de Termination extraidos de code12.js.
