@@ -43,6 +43,35 @@ static void *feed(void *unused)
 static XsdkTexture frame;
 static Config cfg = { 1, 1, 0, 0 };
 #define CONFIG "game:\\config.txt"
+#define LIBRARY_FILE "game:\\biblioteca.txt"
+static Song all_songs[64];
+static LibraryEntry library_entries[64];
+static int all_song_count, library_selected;
+static void library_rebuild_assets(void) {
+    assets.count = 0;
+    for (int i = 0; i < all_song_count; ++i) if (!library_entries[i].hidden && assets.count < 64) assets.songs[assets.count++] = all_songs[i];
+}
+static void library_init(void) {
+    all_song_count = assets.count;
+    for (int i = 0; i < all_song_count; ++i) {
+        all_songs[i] = assets.songs[i];
+        snprintf(library_entries[i].name, sizeof library_entries[i].name, "%s", all_songs[i].name);
+        library_entries[i].hidden = 0;
+    }
+    library_load(library_entries, all_song_count, LIBRARY_FILE);
+    library_rebuild_assets();
+}
+static void library_restore_all(void) {
+    for (int i = 0; i < all_song_count; ++i) library_entries[i].hidden = 0;
+    library_save(library_entries, all_song_count, LIBRARY_FILE);
+    library_rebuild_assets();
+}
+static void library_toggle_selected(void) {
+    if (library_selected < 0 || library_selected >= all_song_count) return;
+    library_toggle(library_entries, all_song_count, library_selected);
+    library_save(library_entries, all_song_count, LIBRARY_FILE);
+    library_rebuild_assets();
+}
 static void load_config(void)
 {
 	FILE *f = fopen(CONFIG, "rb");
@@ -308,9 +337,10 @@ int main(void)
 	world_ready = world_init();
 	if (!world_ready) xsdk_log_write("FAIL: shaders 3D; modo 3D desativado para evitar acesso a shaders invalidos");
 	int sel[2] = { 0 }, mode = 0, held_frames = 0;
-	int title_sel = 0, title_page = 0;
+	int title_sel = 0, title_page = 0, library_page = 0;
 	unsigned ticks = 0;
 	load_config();
+	library_init();
 	load_records();
 	unsigned old = 0;
 	const char *message = 0;
@@ -349,6 +379,17 @@ int main(void)
 			if (!show()) break;
 			continue;
 		}
+        if (library_page) {
+            if (hit & INPUT_GAMEPAD_B) library_page = 0;
+            if (all_song_count > 0 && (hit & INPUT_GAMEPAD_DPAD_UP)) library_selected = (library_selected + all_song_count - 1) % all_song_count;
+            if (all_song_count > 0 && (hit & INPUT_GAMEPAD_DPAD_DOWN)) library_selected = (library_selected + 1) % all_song_count;
+            if (hit & INPUT_GAMEPAD_X) { library_toggle_selected(); ui_confirm_sound(); }
+            if (hit & INPUT_GAMEPAD_Y) { library_restore_all(); ui_confirm_sound(); }
+            draw_library_menu(canvas, &assets, library_entries, all_song_count, library_selected, (int)(++ticks * 33));
+            if (!show()) break;
+            continue;
+        }
+        if (hit & INPUT_GAMEPAD_B) { library_page = 1; library_selected = 0; message = 0; continue; }
 		// direcional segurado continua andando
 		held_frames = b & (INPUT_GAMEPAD_DPAD_UP | INPUT_GAMEPAD_DPAD_DOWN) ? held_frames + 1 : 0;
 		if (held_frames > 14 && held_frames % 3 == 0) hit |= b & (INPUT_GAMEPAD_DPAD_UP | INPUT_GAMEPAD_DPAD_DOWN);
@@ -365,9 +406,9 @@ int main(void)
 		if (hit & INPUT_GAMEPAD_START) training ^= 1;
 		if (hit & INPUT_GAMEPAD_LEFT_SHOULDER) sel[mode] = sel[mode] >= 12 ? sel[mode] - 12 : 0;
 		if (hit & INPUT_GAMEPAD_RIGHT_SHOULDER) sel[mode] = sel[mode] + 12 < count ? sel[mode] + 12 : count - 1;
-		if (hit & INPUT_GAMEPAD_DPAD_UP) sel[mode] = (sel[mode] + count - 1) % count;
-		if (hit & INPUT_GAMEPAD_DPAD_DOWN) sel[mode] = (sel[mode] + 1) % count;
-		if (hit & INPUT_GAMEPAD_A) {
+		if (count > 0 && (hit & INPUT_GAMEPAD_DPAD_UP)) sel[mode] = (sel[mode] + count - 1) % count;
+		if (count > 0 && (hit & INPUT_GAMEPAD_DPAD_DOWN)) sel[mode] = (sel[mode] + 1) % count;
+		if (count > 0 && (hit & INPUT_GAMEPAD_A)) {
 			if (mode) {
 				draw_menu(canvas, &assets, mode, sel[mode], &cfg, 0, "", "Carregando...");
 				show();
@@ -380,7 +421,7 @@ int main(void)
 		char info[40] = "LB/RB: pagina";
 		if (!mode) snprintf(info, sizeof info, "RECORDE:%d %s", records[sel[0]], training ? "[TREINO]" : "START:treino");
 		draw_menu(canvas, &assets, mode, sel[mode], &cfg, (int)(++ticks * 33), info, message ? message
-			: mode ? "A:abrir Y:musicas BACK:menu" : "A:jogar Y:3D BACK:menu");
+			: mode ? "A:abrir Y:musicas BACK:menu" : "A:jogar Y:3D B:gerenciar BACK:menu");
 		if (!show()) break;
 	}
 	xsdk_present_close();
