@@ -1,5 +1,8 @@
 # Importacao do mod Vs Fanon Chara V3 (Xbox 360)
 
+## Biblioteca organizada para expansao
+A pasta `mods/` separa os conteudos por categoria e por mod: `fnf/active/vs-fanon-chara-v3/` reserva o mod atual; `fnf/future/` recebe futuros mods FNF; `other/future/` recebe outras categorias; e `_inbox/` serve apenas para arquivos ainda nao classificados. Nada em `future/` ou `_inbox/` entra automaticamente no build. Consulte `mods/README.md` antes de adicionar conteudo.
+
 ## Escopo
 A integracao ativa inclui somente **Vs Fanon Chara V3**. Vs Sonic.EXE foi cancelado por problemas no arquivo recebido e nao deve ser incluido no build, catalogo ou pacote do jogo.
 
