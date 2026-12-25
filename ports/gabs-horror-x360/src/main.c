@@ -380,7 +380,7 @@ int main(void)
 			continue;
 		}
         if (library_page) {
-            if (hit & INPUT_GAMEPAD_B) library_page = 0;
+            if (hit & INPUT_GAMEPAD_B) { library_page = 0; sel[0] = assets.count > 0 && sel[0] >= assets.count ? assets.count - 1 : 0; }
             if (all_song_count > 0 && (hit & INPUT_GAMEPAD_DPAD_UP)) library_selected = (library_selected + all_song_count - 1) % all_song_count;
             if (all_song_count > 0 && (hit & INPUT_GAMEPAD_DPAD_DOWN)) library_selected = (library_selected + 1) % all_song_count;
             if (hit & INPUT_GAMEPAD_X) { library_toggle_selected(); ui_confirm_sound(); }
@@ -419,7 +419,7 @@ int main(void)
 			old = pad();
 		}
 		char info[40] = "LB/RB: pagina";
-		if (!mode) snprintf(info, sizeof info, "RECORDE:%d %s", records[sel[0]], training ? "[TREINO]" : "START:treino");
+		if (!mode) snprintf(info, sizeof info, "RECORDE:%d %s", records[sel[0] < 0 || sel[0] >= 64 ? 0 : sel[0]], training ? "[TREINO]" : "START:treino");
 		draw_menu(canvas, &assets, mode, sel[mode], &cfg, (int)(++ticks * 33), info, message ? message
 			: mode ? "A:abrir Y:musicas BACK:menu" : "A:jogar Y:3D B:gerenciar BACK:menu");
 		if (!show()) break;
