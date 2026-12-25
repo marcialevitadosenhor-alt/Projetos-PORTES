@@ -61,6 +61,15 @@ static int safe_mod_component(const char *s)
                (*s >= '0' && *s <= '9') || *s == '-' || *s == '_' )) return 0;
     return 1;
 }
+static int safe_mod_song_name(const char *s)
+{
+    if (!s || !*s || strlen(s) > 47) return 0;
+    for (; *s; ++s) {
+        unsigned char ch = (unsigned char)*s;
+        if (ch < 0x20 || ch == 0x7f || ch == '|' || ch == '/' || ch == '\\') return 0;
+    }
+    return 1;
+}
 static int mod_path_join(char *out, size_t cap, const char *a, const char *b, const char *c)
 {
     const size_t na = strlen(a), nb = strlen(b), nc = strlen(c);
@@ -112,9 +121,8 @@ static void load_folder_mods(void)
                     !safe_mod_component(candidate.audio) || (fields == 5 && !safe_world_filename(world_file))) continue;
                 if (fields < 4) snprintf(candidate.chart, sizeof candidate.chart, "%s", candidate.name);
                 if (fields == 5) snprintf(candidate.world_file, sizeof candidate.world_file, "%s", world_file);
-                if (!safe_mod_component(candidate.chart) ||
-                    (candidate.world_file[0] && !safe_world_filename(candidate.world_file)) ||
-                    !candidate.name[0]) continue;
+                if (!safe_mod_song_name(candidate.name) || !safe_mod_component(candidate.chart) ||
+                    (candidate.world_file[0] && !safe_world_filename(candidate.world_file))) continue;
                 int duplicate = 0;
                 for (int i = 0; i < assets.count; ++i)
                     if (!strcmp(assets.songs[i].name, candidate.name)) { duplicate = 1; break; }
