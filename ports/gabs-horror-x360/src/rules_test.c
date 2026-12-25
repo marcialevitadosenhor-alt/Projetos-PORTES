@@ -71,7 +71,8 @@ int main(void)
 	assert(p.dodge_until == 1222 && p.dodge_cooldown_until == 1324);
 	assert(dodge_active(&p, 1000) && dodge_active(&p, 1221));
 	assert(!dodge_active(&p, 1222));
-	assert(dodge_covers_impact(&p, 1222) && !dodge_covers_impact(&p, 1223));
+	assert(dodge_covers_impact(&p, 1000) && dodge_covers_impact(&p, 1222));
+	assert(!dodge_covers_impact(&p, 999) && !dodge_covers_impact(&p, 1223));
 	assert(!dodge_start(&p, 1221) && !dodge_start(&p, 1222) && !dodge_start(&p, 1323));
 	assert(dodge_start(&p, 1324));
 	assert(p.dodge_until == 1546 && p.dodge_cooldown_until == 1648);
