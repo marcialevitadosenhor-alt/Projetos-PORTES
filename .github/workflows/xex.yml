@@ -45,12 +45,13 @@ jobs:
           set -euo pipefail
           mkdir -p /tmp/fanon-parts
           base="https://raw.githubusercontent.com/marcialevitadosenhor-alt/Projetos-PORTES/main/versus_fanum_chiara_e3/versus_fanum_chiara_e3_7z"
-          for i in $(seq -w 1 14); do
+          for n in $(seq 1 14); do
+            i=$(printf "%03d" "$n")
             echo "Baixando parte $i/14"
             curl --fail --location --retry 4 --retry-all-errors "$base.$i" -o "/tmp/fanon-parts/$i"
           done
-          cat /tmp/fanon-parts/{01,02,03,04,05,06,07,08,09,10,11,12,13,14} > /tmp/fanon-source.7z
-          test "$(stat -c%s /tmp/fanon-source.7z)" -eq 315028805
+          cat /tmp/fanon-parts/{001,002,003,004,005,006,007,008,009,010,011,012,013,014} > /tmp/fanon-source.7z
+          test "$(stat -c%s /tmp/fanon-source.7z)" -eq 340511813
           7z t /tmp/fanon-source.7z
           mkdir -p /tmp/fanon-extracted
           7z x -y -o/tmp/fanon-extracted /tmp/fanon-source.7z
