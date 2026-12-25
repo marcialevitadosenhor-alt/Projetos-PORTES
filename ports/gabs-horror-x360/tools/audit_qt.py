@@ -31,7 +31,7 @@ for js in sorted(root.rglob("*.js")):
         other = js.read_text(encoding="utf-8", errors="replace")
     except OSError:
         continue
-    for marker in ("SpacePressed", "HealthDrain", "DodgeAnimActive"):
+    for marker in ("SpacePressed", "HealthDrain", "DodgeAnimActive", "DodgeUntil", "DodgeCooldownUntil", "PendingCount", "ImpactCursor", "qt_dodge01.ogg", "newLossMultiplier", "newHealthGainMultiplier"):
         positions = []
         start = 0
         while len(positions) < 6:
@@ -41,10 +41,10 @@ for js in sorted(root.rglob("*.js")):
             positions.append(pos)
             start = pos + len(marker)
         if positions:
-            sections.append(f"\\n## SCRIPT AUXILIAR {js.relative_to(root)} — {marker} ({len(positions)} trechos)\\n")
+            sections.append(f"\n## SCRIPT AUXILIAR {js.relative_to(root)} — {marker} ({len(positions)} trechos)\n")
             for pos in positions:
                 a, b = max(0, pos - 1800), min(len(other), pos + 1800)
-                sections.append(f"\\nOffset {a}-{b}:\\n\\n```javascript\\n{other[a:b]}\\n```\\n")
+                sections.append(f"\nOffset {a}-{b}:\n\n```javascript\n{other[a:b]}\n```\n")
                 total += b - a
                 if total > 95000:
                     sections.append("[Limite global de auditoria atingido.]")
