@@ -384,6 +384,7 @@ static void draw_menu(uint32_t *c, const Assets *a, int worlds, int sel, const C
 	snprintf(line, sizeof line, "R3 ATRASO DO AUDIO: %d ms", cfg->offset);
 	text(c, a, 40, 670, 0xFFC0C0C0, line);
 }
+static void blend(uint32_t *c, int x, int y, int w, int h, uint32_t color, unsigned a);
 /* Selecao cinematografica inspirada em hubs de console: palco grande + carrossel. */
 static void draw_selection_menu(uint32_t *c, const Assets *a, int worlds, int sel,
                                 const Config *cfg, int ms, const char *info,
@@ -433,7 +434,6 @@ static void draw_selection_menu(uint32_t *c, const Assets *a, int worlds, int se
     text(c, a, 850, 78, 0xFFFF777D, settings);
 }
 
-static void blend(uint32_t *c, int x, int y, int w, int h, uint32_t color, unsigned a);
 // Tela de abertura Caos Coringa: video vivo, pulso vermelho, aneis e scanlines.
 static void menu_ring(uint32_t *c, int cx, int cy, int radius, int phase)
 {
