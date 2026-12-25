@@ -472,11 +472,11 @@ int main(void)
 			if (title_sel == 0) break;
 			if (title_sel == 1) title_page = 1;
 			if (title_sel == 2) title_page = 2;
-			if (title_sel == 3) return 0;
+			if (title_sel == 3) goto shutdown;
 		}
 		if (title_page && (hit & (INPUT_GAMEPAD_B | INPUT_GAMEPAD_START))) title_page = 0;
 		draw_title_menu(canvas, &assets, (int)(++ticks * 33), title_sel, title_page, &cfg);
-		if (!show()) return 0;
+		if (!show()) goto shutdown;
 	}
 	for (;;) {
 		const unsigned b = pad();
@@ -540,6 +540,7 @@ int main(void)
 			: mode ? "A:abrir Y:musicas BACK:menu" : "A:jogar Y:3D B:gerenciar BACK:menu");
 		if (!show()) break;
 	}
+shutdown:
 	xsdk_present_close();
 	if (world_ready) world_shutdown();
 	xsdk_gpu_close();
