@@ -24,6 +24,7 @@ class ImporterTests(unittest.TestCase):
                     "sectionNotes": [
                         [1000, 4, 250, "Hurt Note"],
                         [1200, 0, 0, "Static"],
+                        [1400, 1, 0, "GF Sing"],
                     ],
                 }],
             }
@@ -35,11 +36,13 @@ class ImporterTests(unittest.TestCase):
             with zipfile.ZipFile(archive_path) as archive:
                 blob, error, meta = importer.extract_chart(archive, "chart.json")
         self.assertIsNone(error)
-        self.assertEqual(struct.unpack(">I", blob[4:8])[0], 2)
+        self.assertEqual(struct.unpack(">I", blob[4:8])[0], 3)
         first = importer.REC.unpack(blob[8:20])
         second = importer.REC.unpack(blob[20:32])
+        third = importer.REC.unpack(blob[32:44])
         self.assertEqual(first[:5], (1000, 250, 0, 1, 0))
         self.assertEqual(second[:5], (1200, 0, 0, 0, 1))
+        self.assertEqual(third[:5], (1400, 0, 1, 5, 1))
         self.assertEqual(meta["unsupported_note_types"], ["Static"])
 
     def test_full_import_writes_runtime_folder_manifest(self):
