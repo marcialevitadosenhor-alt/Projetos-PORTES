@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
     inputs:
       fanon_zip_url:
-        description: "URL HTTPS pública do ZIP Vs Fanon Chara V3"
+        description: "URL HTTPS publica do ZIP convertido/original Vs Fanon Chara V3 (opcional)"
         required: false
         type: string
 concurrency:
@@ -39,20 +39,67 @@ jobs:
           sudo apt-get update -qq
       - if: steps.tc.outputs.cache-hit != 'true'
         run: sh ports/gabs-horror-x360/tools/toolchain.sh "$PWD/../xsdk"
-      - name: Download optional Fanon Chara V3 source
+      - name: Download and rebuild 14 Fanon Chara archive parts
+        if: inputs.fanon_zip_url == ''
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/fanon-parts
+          base="https://raw.githubusercontent.com/marcialevitadosenhor-alt/Projetos-PORTES/main/versus_fanum_chiara_e3/versus_fanum_chiara_e3_7z"
+          for i in $(seq -w 1 14); do
+            echo "Baixando parte $i/14"
+            curl --fail --location --retry 4 --retry-all-errors "$base.$i" -o "/tmp/fanon-parts/$i"
+          done
+          cat /tmp/fanon-parts/{01,02,03,04,05,06,07,08,09,10,11,12,13,14} > /tmp/fanon-source.7z
+          test "$(stat -c%s /tmp/fanon-source.7z)" -eq 315028805
+          7z t /tmp/fanon-source.7z
+          mkdir -p /tmp/fanon-extracted
+          7z x -y -o/tmp/fanon-extracted /tmp/fanon-source.7z
+          python3 - <<'PY'
+          import pathlib, zipfile
+          root=pathlib.Path("/tmp/fanon-extracted")
+          candidates=[]
+          for p in root.rglob("*.zip"):
+              try:
+                  with zipfile.ZipFile(p) as z:
+                      names=[n.lower().lstrip("/") for n in z.namelist()]
+                      if any(n.startswith("mods/vs fanonchara v3/data/") for n in names):
+                          candidates.append(p)
+              except Exception:
+                  pass
+          if candidates:
+              source=candidates[0]
+              pathlib.Path("/tmp/fanon-mod.zip").write_bytes(source.read_bytes())
+              print("ZIP original localizado:",source)
+          else:
+              files=[p for p in root.rglob("*") if p.is_file()]
+              matches=[p for p in files if "/mods/vs fanonchara v3/data/" in ("/"+p.as_posix().lower().lstrip("/"))]
+              if not matches:
+                  raise SystemExit("Arquivo 7z valido, mas nao encontrei a estrutura Mods/Vs FanonCharaV3/data necessaria para importar.")
+              with zipfile.ZipFile("/tmp/fanon-mod.zip","w",zipfile.ZIP_DEFLATED) as z:
+                  for p in files:
+                      z.write(p,p.relative_to(root).as_posix())
+              print("Estrutura do mod empacotada em ZIP:",len(files),"arquivos")
+          with zipfile.ZipFile("/tmp/fanon-mod.zip") as z:
+              names=[n.lower().lstrip("/") for n in z.namelist()]
+              charts=[n for n in names if n.startswith("mods/vs fanonchara v3/data/") and n.endswith(".json") and not n.endswith(("/meta.json","/events.json","/dialogue.json"))]
+              print("Charts JSON encontrados:",len(charts))
+              if not charts:
+                  raise SystemExit("Nenhum chart JSON do Fanon Chara encontrado no pacote.")
+          PY
+      - name: Download optional externally hosted Fanon ZIP
         if: inputs.fanon_zip_url != ''
         env:
           FANON_ZIP_URL: ${{ inputs.fanon_zip_url }}
         run: |
           case "$FANON_ZIP_URL" in
-            https://*) curl --fail --location --retry 3 --output /tmp/fanon-chara-v3.zip "$FANON_ZIP_URL" ;;
+            https://*) curl --fail --location --retry 3 --output /tmp/fanon-mod.zip "$FANON_ZIP_URL" ;;
             *) echo "ERRO: a URL do mod precisa usar HTTPS"; exit 1 ;;
           esac
-          test -s /tmp/fanon-chara-v3.zip
-          python3 -m zipfile -t /tmp/fanon-chara-v3.zip
+          test -s /tmp/fanon-mod.zip
+          python3 -m zipfile -t /tmp/fanon-mod.zip
       - name: Build Xbox 360 package
         env:
-          GABS_FNF_CHARA_ZIP: ${{ inputs.fanon_zip_url != '' && '/tmp/fanon-chara-v3.zip' || '' }}
+          GABS_FNF_CHARA_ZIP: /tmp/fanon-mod.zip
         run: |
           sudo apt-get install -y -qq cmake ninja-build p7zip-full ffmpeg python3-pil python3-numpy glslang-tools
           cat "Gabs Horror 3D.7z."* > /tmp/g.7z
@@ -81,7 +128,7 @@ jobs:
           mod = root / "mods/fnf/active/vs-fanon-chara-v3"
           songs_file = mod / "songs.txt"
           if not songs_file.is_file():
-              raise SystemExit("ERRO: Vs Fanon Chara V3 nao foi importado; ZIP original ausente. Pacote final bloqueado.")
+              raise SystemExit("ERRO: Vs Fanon Chara V3 nao foi importado; pacote final bloqueado.")
           entries = [line.strip() for line in songs_file.read_text().splitlines() if line.strip()]
           if len(entries) != 13:
               raise SystemExit(f"ERRO: esperado 13 faixas Fanon importadas, encontrado {len(entries)}; pacote final bloqueado.")
