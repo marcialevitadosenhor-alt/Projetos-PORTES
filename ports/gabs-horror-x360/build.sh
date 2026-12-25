@@ -2,6 +2,9 @@
 # uso: ./build.sh <pasta Game extraida> <pasta xsdk> [toolchain]  -> out/GabsHorror360
 set -e
 cd "$(dirname "$0")"
+# Regressao do catalogo: ocultar/restaurar sem remover arquivos.
+cc -std=c11 -O2 -Wall -Wextra -Werror src/library_test.c -o build-library-test 2>/dev/null || { mkdir -p build; cc -std=c11 -O2 -Wall -Wextra -Werror src/library_test.c -o build/library_test; }
+if [ -x build/library_test ]; then build/library_test; else ./build-library-test; fi
 TC=${3:-$HOME/xsdk-gcc}
 make -C "$2" -j"$(nproc)" TOOLCHAIN="$TC/bin/powerpc-xsdk-elf-" build/libxsdk.a
 make -C "$2" -j"$(nproc)" TOOLCHAIN="$TC/bin/powerpc-xsdk-elf-" build/host/libxsc.so
