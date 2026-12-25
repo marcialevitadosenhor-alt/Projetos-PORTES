@@ -73,7 +73,7 @@ static int mod_path_join(char *out, size_t cap, const char *a, const char *b, co
 /* Mods externos: mods/<categoria>/active/<id>/songs.txt + WAV/CHR/cenas no mesmo diretorio. */
 static void load_folder_mods(void)
 {
-    DIR *root = opendir("game:\\mods");
+    void *root = opendir("game:\\mods");
     struct dirent *category;
     if (!root) return;
     while ((category = readdir(root)) != NULL && assets.count < 64) {
@@ -81,7 +81,7 @@ static void load_folder_mods(void)
         if (category->d_type != DT_DIR || !safe_mod_component(category->d_name)) continue;
         if (!mod_path_join(category_path, sizeof category_path, "game:\\mods\\", category->d_name, "") ||
             !mod_path_join(active_path, sizeof active_path, category_path, "\\active", "")) continue;
-        DIR *active = opendir(active_path);
+        void *active = opendir(active_path);
         struct dirent *mod;
         if (!active) continue;
         while ((mod = readdir(active)) != NULL && assets.count < 64) {
