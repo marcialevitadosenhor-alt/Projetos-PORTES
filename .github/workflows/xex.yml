@@ -63,7 +63,7 @@ jobs:
               try:
                   with zipfile.ZipFile(p) as z:
                       names=[n.lower().lstrip("/") for n in z.namelist()]
-                      if any(n.startswith("mods/vs fanonchara v3/data/") for n in names):
+                      if any(("/mods/vs fanoncharav3/data/" in ("/" + n)) for n in names):
                           candidates.append(p)
               except Exception:
                   pass
@@ -73,7 +73,7 @@ jobs:
               print("ZIP original localizado:",source)
           else:
               files=[p for p in root.rglob("*") if p.is_file()]
-              matches=[p for p in files if "/mods/vs fanonchara v3/data/" in ("/"+p.as_posix().lower().lstrip("/"))]
+              matches=[p for p in files if "/mods/vs fanoncharav3/data/" in ("/"+p.as_posix().lower().lstrip("/"))]
               if not matches:
                   raise SystemExit("Arquivo 7z valido, mas nao encontrei a estrutura Mods/Vs FanonCharaV3/data necessaria para importar.")
               with zipfile.ZipFile("/tmp/fanon-mod.zip","w",zipfile.ZIP_DEFLATED) as z:
@@ -82,7 +82,7 @@ jobs:
               print("Estrutura do mod empacotada em ZIP:",len(files),"arquivos")
           with zipfile.ZipFile("/tmp/fanon-mod.zip") as z:
               names=[n.lower().lstrip("/") for n in z.namelist()]
-              charts=[n for n in names if n.startswith("mods/vs fanonchara v3/data/") and n.endswith(".json") and not n.endswith(("/meta.json","/events.json","/dialogue.json"))]
+              charts=[n for n in names if ("/mods/vs fanoncharav3/data/" in ("/" + n)) and n.endswith(".json") and not n.endswith(("/meta.json","/events.json","/dialogue.json"))]
               print("Charts JSON encontrados:",len(charts))
               if not charts:
                   raise SystemExit("Nenhum chart JSON do Fanon Chara encontrado no pacote.")
