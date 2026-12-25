@@ -17,6 +17,9 @@ def payload(data):
 def extract_chart(z, name):
     song = payload(read_json(z, name))
     out = []
+    custom_types = {}
+    kind_map = {"hurt note":1, "suicide":2, "muddle":3, "majin":4}
+    unsupported_types = set()
     for sec in song.get("notes", []):
         if not isinstance(sec, dict):
             continue
@@ -34,16 +37,22 @@ def extract_chart(z, name):
                 continue
             lane = raw_lane % 4
             player = int(must_hit != (raw_lane >= 4))
-            out.append((ms, max(0, min(65535, hold)), lane, 0, player))
+            note_type = str(note[3]).strip() if len(note) > 3 and note[3] else ""
+            kind = kind_map.get(note_type.lower(), 0)
+            if note_type:
+                custom_types[note_type] = custom_types.get(note_type, 0) + 1
+                if note_type.lower() not in kind_map:
+                    unsupported_types.add(note_type)
+            out.append((ms, max(0, min(65535, hold)), lane, kind, player))
     out.sort(key=lambda n: n[0])
     if not out:
-        return None, "chart sem notas padrao"
+        return None, "chart sem notas padrao", {}
     if len(out) > MAX_NOTES:
-        return None, f"{len(out)} notas excedem limite CHR1 ({MAX_NOTES})"
+        return None, f"{len(out)} notas excedem limite CHR1 ({MAX_NOTES})", {}
     blob = bytearray(b"CHR1" + struct.pack(">I", len(out)))
     for row in out:
         blob += REC.pack(*row)
-    return bytes(blob), None
+    return bytes(blob), None, {"custom_note_types":custom_types,"unsupported_note_types":sorted(unsupported_types)}
 
 def chart_paths(z, game):
     prefix = "/assets/data/" if game == "sonic-exe" else "/mods/vs fanoncharav3/data/"
@@ -105,7 +114,7 @@ def main():
         entries = []
         with zipfile.ZipFile(archive) as z:
             for source in chart_paths(z, game):
-                blob, error = extract_chart(z, source)
+                blob, error, note_meta = extract_chart(z, source)
                 folder = pathlib.PurePosixPath(source).parent.name
                 stem = pathlib.PurePosixPath(source).stem
                 modtag = "sx" if game == "sonic-exe" else "fc"
@@ -120,6 +129,7 @@ def main():
                 chart_path = out / (slug + ".chr")
                 chart_path.write_bytes(blob)
                 item["note_count"] = struct.unpack(">I", blob[4:8])[0]
+                item.update(note_meta)
                 members = audio_members(z, game, folder)
                 audio_path = out / (slug + ".wav")
                 ok, audio_error = convert_audio(z, members, audio_path)
