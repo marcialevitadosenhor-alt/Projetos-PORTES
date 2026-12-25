@@ -57,7 +57,7 @@ def extract_chart(z, name):
 def chart_paths(z):
     prefix = "/mods/vs fanoncharav3/data/"
     return sorted(n for n in z.namelist()
-        if n.lower().endswith(".json") and prefix in n.lower()
+        if n.lower().endswith(".json") and prefix in ("/" + n.lower().lstrip("/"))
         and re.search(r"/[^/]+/[^/]+\.json$", n.lower())
         and not n.lower().endswith(("/meta.json", "/events.json", "/dialogue.json")))
 
@@ -66,7 +66,7 @@ def audio_members(z, folder):
     base = prefix + folder.lower() + "/"
     found = {}
     for n in z.namelist():
-        low = n.lower()
+        low = "/" + n.lower().lstrip("/")
         if base in low:
             leaf = low.rsplit("/", 1)[-1]
             if leaf in ("inst.ogg", "voices.ogg"):
