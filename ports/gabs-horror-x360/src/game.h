@@ -156,7 +156,7 @@ static Note *load_chart(const char *path, int *count)
 	int c = be32(h + 4);
 	if (c < 1 || c > 20000 || !(n = calloc(c, sizeof *n))) goto end;
 	for (int i = 0; i < c; i++) {
-		if (fread(h, 1, 12, f) != 12 || h[6] > 3 || h[7] > NOTE_MAJIN || h[8] > 1) {
+		if (fread(h, 1, 12, f) != 12 || h[6] > 3 || h[7] > NOTE_GF_SING || h[8] > 1) {
 			free(n); n = 0; goto end;
 		}
 		n[i] = (Note){ be32(h), h[4] << 8 | h[5], h[6], h[7], h[8], 0 };
@@ -502,12 +502,12 @@ static void draw_play(uint32_t *c, const Assets *a, const Note *n, int count, co
 		}
 		if (n[i].done || (!player && dt <= 0)) continue;
 		const int kind = n[i].kind;
-		if (kind) { // especiais pulsam; muddle tambem balanca
+		if (kind >= NOTE_HURT && kind <= NOTE_MAJIN) { // especiais nativos pulsam; muddle tambem balanca
 			const int k = now / 4 % 128, pulse = k < 64 ? k : 127 - k;
 			if (kind == NOTE_MUDDLE) x += pulse / 6 - 5;
 			if (fx_opt < 3) center(c, &a->glow[kind == NOTE_MAJIN ? 1 : kind == NOTE_MUDDLE ? 2 : 3], x, y, 0xFF808080 + pulse * 0x010101);
 			center(c, &a->special[kind - 1 > 3 ? 3 : kind - 1][l], x, y, 0xFFFFFFFF);
-		} else {
+		} else { // notas normais e eventos visuais sem sprite proprio usam a seta da faixa
 			if (fx_opt == 0 && player) center(c, &a->glow[l], x, y, 0xFF909090);
 			center(c, &a->note[l], x, y, 0xFFFFFFFF);
 		}
