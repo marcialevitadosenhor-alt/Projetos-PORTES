@@ -555,8 +555,8 @@ title_menu:
 		if (hit & INPUT_GAMEPAD_Y && assets.nworlds && !world_ready) message = "3D indisponivel: falha ao iniciar shaders";
 		const Config before = cfg;
 		if (hit & INPUT_GAMEPAD_X) cfg.gfx = (cfg.gfx + 1) % 3;
-		if (hit & INPUT_GAMEPAD_DPAD_LEFT) cfg.opt = (cfg.opt + 3) % 4;
-		if (hit & INPUT_GAMEPAD_DPAD_RIGHT) cfg.opt = (cfg.opt + 1) % 4;
+		if (count > 0 && (hit & INPUT_GAMEPAD_DPAD_LEFT)) sel[mode] = (sel[mode] + count - 1) % count;
+		if (count > 0 && (hit & INPUT_GAMEPAD_DPAD_RIGHT)) sel[mode] = (sel[mode] + 1) % count;
 		if (hit & INPUT_GAMEPAD_RIGHT_THUMB) cfg.offset = cfg.offset >= 100 ? -100 : cfg.offset + 10;
 		if (memcmp(&before, &cfg, sizeof cfg)) save_config();
 		if (hit & INPUT_GAMEPAD_START) training ^= 1;

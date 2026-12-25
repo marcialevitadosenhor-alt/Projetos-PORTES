@@ -332,6 +332,7 @@ static void draw_library_menu(uint32_t *c, const Assets *a, const LibraryEntry *
     big_text(c, a, 68, 0xFFFF4040, 2, "GERENCIAR FASES");
     text(c, a, 270, 116, 0xFFFFD040, "X: OCULTAR/RESTAURAR   Y: MOSTRAR TODAS");
     int visible = 0;
+    for (int i = 0; i < total; ++i) if (!entries[i].hidden) ++visible;
     int first = selected / 12 * 12;
     int last = first + 12 < total ? first + 12 : total;
     for (int i = first; i < last; ++i) {
@@ -339,7 +340,6 @@ static void draw_library_menu(uint32_t *c, const Assets *a, const LibraryEntry *
         if (i == selected) { rect(c, 250, y - 3, 780, 32, 0xFFC0101A); rect(c, 250, y - 3, 8, 32, 0xFFFF5050); }
         text(c, a, 274, y, entries[i].hidden ? 0xFF777777 : 0xFFFFFFFF, entries[i].hidden ? "[OCULTA]" : "[VISIVEL]");
         text(c, a, 430, y, i == selected ? 0xFFFFD0D0 : 0xFFC8A8A8, entries[i].name);
-        if (!entries[i].hidden) ++visible;
     }
     char line[64]; snprintf(line, sizeof line, "FASES VISIVEIS: %d / %d", visible, total);
     text(c, a, 270, 612, 0xFFFFD040, line);
@@ -393,13 +393,34 @@ static void draw_selection_menu(uint32_t *c, const Assets *a, int worlds, int se
     const Image *back = preview && preview->bg.px ? &preview->bg : &a->stage;
     memcpy(c, back->px, (size_t)W * H * 4);
     if (preview && preview->bg.px) draw_chars(c, preview, ms);
+    const int count = worlds ? a->nworlds : a->count;
+
+    /* A troca de fase desliza o carrossel como um hub de console. */
+    static int last_mode = -1, last_sel = -1, slide_start, slide_dir;
+    if (last_mode != worlds || last_sel < 0) {
+        last_mode = worlds; last_sel = sel; slide_start = ms; slide_dir = 0;
+    } else if (sel != last_sel) {
+        int delta = sel - last_sel;
+        if (count > 1) {
+            if (delta > count / 2) delta -= count;
+            else if (delta < -count / 2) delta += count;
+        }
+        slide_dir = delta >= 0 ? 1 : -1;
+        slide_start = ms; last_sel = sel;
+    }
+    int elapsed = ms - slide_start;
+    if (elapsed < 0) elapsed = 0;
+    if (elapsed > 240) elapsed = 240;
+    const int remaining = 240 - elapsed;
+    const int slide = slide_dir * 252 * remaining * remaining / (240 * 240);
+    if (remaining) blend(c, 0, 0, W, H, 0xFF000000, (unsigned)(remaining * 72 / 240));
+
     blend(c, 0, 0, W, H, 0xFF050208, 118);
     blend(c, 0, 0, 690, H, 0xFF080408, 112);
     blend(c, 0, 500, W, 220, 0xFF050208, 185);
     rect(c, 48, 38, 8, 62, 0xFFFF3038);
     text(c, a, 76, 42, 0xFFFF5A60, worlds ? "EXPLORAR CENARIOS 3D" : "GABS HORROR 3D  /  SELECAO");
     text(c, a, 76, 78, 0xFFC8B8C8, info ? info : "");
-    const int count = worlds ? a->nworlds : a->count;
     if (count > 0 && sel >= 0 && sel < count) {
         char title[48];
         snprintf(title, sizeof title, "%s", worlds ? a->worlds[sel].name : a->songs[sel].name);
@@ -412,14 +433,17 @@ static void draw_selection_menu(uint32_t *c, const Assets *a, int worlds, int se
         else if (!worlds)
             text(c, a, 78, 350, 0xFFB8B0B8, "PREVIA VISUAL INDISPONIVEL  /  CENARIO PADRAO");
     } else big_text(c, a, 220, 0xFFFFFFFF, 2, "NENHUMA FASE");
-    /* Movimento continuo e leve: carrossel flutua e o destaque respira. */
+
     const int phase = ms % 1200;
     const int pulse = phase < 600 ? phase : 1200 - phase;
-    const int breathe = pulse * 3 / 100; /* 0..18 */
+    const int breathe = pulse * 3 / 100;
     for (int slot = -1; slot <= 1; ++slot) {
+        if (count == 1 && slot != 0) continue;
+        if (count == 2 && slot == -1) continue;
         const int idx = count ? (sel + slot + count) % count : -1;
-        const int drift = ((ms / 8 + (slot + 1) * 37) % 18) - 9;
-        const int x = 270 + (slot + 1) * 252 + (slot == 0 ? 0 : drift);
+        const int drift_phase = (ms / 16 + (slot + 1) * 37) % 120;
+        const int drift = drift_phase < 60 ? drift_phase / 3 - 10 : 10 - (drift_phase - 60) / 3;
+        const int x = 270 + (slot + 1) * 252 + slide + (slot == 0 ? 0 : drift);
         const int y = (slot == 0 ? 520 : 542) + (slot == 0 ? -breathe / 6 : drift / 3);
         const int w = slot == 0 ? 238 + breathe / 9 : 218, h = slot == 0 ? 132 + breathe / 9 : 108;
         if (idx < 0) continue;
@@ -434,11 +458,10 @@ static void draw_selection_menu(uint32_t *c, const Assets *a, int worlds, int se
         text(c, a, x + 18, y + h / 2 - 12, slot == 0 ? 0xFFFFFFFF : 0xFFB7AAB7, label);
         if (slot == 0) text(c, a, x + 18, y + h - 26, mod ? 0xFFFF91D8 : 0xFFFF7378, "SELECIONADA");
     }
-    /* Reflexo animado no palco, sem alocar memoria nem pesar o Xbox 360. */
     const int sweep = (ms / 7) % (W + 240) - 120;
     blend(c, sweep, 0, 3, 470, 0xFFFF6870, 72);
     blend(c, sweep + 5, 0, 1, 470, 0xFFFFD0D0, 95);
-    text(c, a, 70, 690, 0xFFE4DCE4, "D-PAD: NAVEGAR   LB/RB: PAGINA   A: JOGAR   B: BIBLIOTECA   Y: CENARIOS");
+    text(c, a, 70, 690, 0xFFE4DCE4, "ESQ/DIR: FASES  LB/RB: PAGINA  A: JOGAR  B: BIBLIOTECA  Y: 3D");
     if (message && *message) text(c, a, 850, 42, 0xFFFFD060, message);
     char settings[64];
     snprintf(settings, sizeof settings, "X GRAFICOS:%s   START:TREINO", gfx_name[cfg->gfx]);
