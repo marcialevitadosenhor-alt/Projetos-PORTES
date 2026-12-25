@@ -150,7 +150,7 @@ def main():
         manifest["mods"].append({"id":game,"source_archive":pathlib.Path(archive).name,"charts":entries})
     manifest["converted_chart_count"] = total
     (out/"mods_manifest.json").write_text(json.dumps(manifest,ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
-    (out/"mods_songs.txt").write_text("".join(songs_lines),encoding="utf-8")
+    (out/"songs.txt").write_text("".join(songs_lines),encoding="utf-8")
     print("Charts convertidos:",total,"; faixas com audio:",len(songs_lines))
     for mod in manifest["mods"]:
         ready=sum(x.get("status")=="ready-for-catalog" for x in mod["charts"])
