@@ -23,7 +23,10 @@ if [ -n "${GABS_FNF_SONIC_ZIP:-}" ] || [ -n "${GABS_FNF_CHARA_ZIP:-}" ]; then
     [ -z "${GABS_FNF_SONIC_ZIP:-}" ] || set -- "$@" --sonic "$GABS_FNF_SONIC_ZIP"
     [ -z "${GABS_FNF_CHARA_ZIP:-}" ] || set -- "$@" --chara "$GABS_FNF_CHARA_ZIP"
     python3 tools/import_fnf_mods.py "$@"
-    for chart in out/GabsHorror360/data/mods/*.chr; do
+    if [ -s out/GabsHorror360/data/mods_songs.txt ]; then
+        cat out/GabsHorror360/data/mods_songs.txt >> out/GabsHorror360/data/songs.txt
+    fi
+    for chart in out/GabsHorror360/data/fnf-*.chr; do
         [ -f "$chart" ] || continue
         build/host_test "$chart" || {
             status=$?
