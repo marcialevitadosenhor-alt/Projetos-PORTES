@@ -184,6 +184,36 @@ static int visible(const float *m, const float *lo, const float *hi)
 	return 1;
 }
 
+/* Desenha apenas a geometria da cena no alvo GPU ja ativo. Separado do loop de exploracao
+ * para permitir reutilizar o mesmo passe num loop externo (por exemplo, a partida musical). */
+static void world_draw_chunks(const float *m, float x, float y, float z, unsigned frame,
+	int gfx, int opt, Chunk *chunks, uint32_t nchunks, XsdkTexture *tex)
+{
+	xsdk_gpu_set_depth_stencil(&world_depth);
+	xsdk_gpu_set_shaders(&world_vs, &world_ps);
+	xsdk_built_shader_set_literals(&world_vert);
+	xsdk_built_shader_set_literals(&world_frag);
+	xsdk_gpu_set_vertex_constants(WORLD_VERT_PUSH, m, WORLD_VERT_PUSH_REGISTERS);
+	for (uint32_t i = 0; i < nchunks; i++) {
+		const Chunk *c = &chunks[i];
+		if (opt) {
+		const float eye_at[3] = { x, y, z };
+		float far2 = 0;
+		for (int k = 0; k < 3; k++) {
+			const float d = eye_at[k] < c->lo[k] ? c->lo[k] - eye_at[k] : eye_at[k] > c->hi[k] ? eye_at[k] - c->hi[k] : 0;
+			far2 += d * d;
+		}
+		if (far2 > limit * limit || !visible(m, c->lo, c->hi)) continue;
+		}
+		// 60 quadros por segundo de tela
+		const int k = c->frames > 1 ? (int)((opt == 3 ? frame & ~3u : frame) * c->fps / 60) % c->frames : 0;
+		xsdk_gpu_set_texture(WORLD_FRAG_SAMPLER_0_0, &tex[c->tex], &world_sampler[opt == 3 ? 0 : gfx]);
+		xsdk_gpu_set_vertices(0, xsdk_gpu_address(c->pos) + (uint32_t)k * c->verts * 12, c->verts * 12);
+		xsdk_gpu_set_vertices(1, xsdk_gpu_address(c->attr), c->verts * 12);
+		xsdk_gpu_draw(XSDK_PRIMITIVE_TRIANGLE_LIST, c->verts);
+	}
+}
+
 static const char *explore(const char *dir, const char *file, int gfx, int opt)
 {
 	char path[128];
@@ -305,29 +335,12 @@ static const char *explore(const char *dir, const char *file, int gfx, int opt)
 		mul(m, m, t);
 		if (!NT_SUCCESS(xsdk_present_begin(&address, 5000))) break;
 		xsdk_gpu_set_target(W, H);
-		xsdk_gpu_set_depth_stencil(&world_depth);
+		xsdk_gpu_set_target(W, H);
 		xsdk_gpu_set_shaders(&world_vs, &world_ps);
 		xsdk_built_shader_set_literals(&world_vert);
 		xsdk_built_shader_set_literals(&world_frag);
 		xsdk_gpu_set_vertex_constants(WORLD_VERT_PUSH, m, WORLD_VERT_PUSH_REGISTERS);
-		for (uint32_t i = 0; i < nchunks; i++) {
-			const Chunk *c = &chunks[i];
-			if (opt) {
-				const float eye_at[3] = { x, y, z };
-				float far2 = 0;
-				for (int k = 0; k < 3; k++) {
-					const float d = eye_at[k] < c->lo[k] ? c->lo[k] - eye_at[k] : eye_at[k] > c->hi[k] ? eye_at[k] - c->hi[k] : 0;
-					far2 += d * d;
-				}
-				if (far2 > limit * limit || !visible(m, c->lo, c->hi)) continue;
-			}
-			// 60 quadros por segundo de tela
-			const int k = c->frames > 1 ? (int)((opt == 3 ? frame & ~3u : frame) * c->fps / 60) % c->frames : 0;
-			xsdk_gpu_set_texture(WORLD_FRAG_SAMPLER_0_0, &tex[c->tex], &world_sampler[opt == 3 ? 0 : gfx]);
-			xsdk_gpu_set_vertices(0, xsdk_gpu_address(c->pos) + (uint32_t)k * c->verts * 12, c->verts * 12);
-			xsdk_gpu_set_vertices(1, xsdk_gpu_address(c->attr), c->verts * 12);
-			xsdk_gpu_draw(XSDK_PRIMITIVE_TRIANGLE_LIST, c->verts);
-		}
+		world_draw_chunks(m, x, y, z, frame, gfx, opt, chunks, nchunks, tex);
 		xsdk_gpu_resolve(address, W, H, 0xFF000000);
 		xsdk_present_end();
 	}
