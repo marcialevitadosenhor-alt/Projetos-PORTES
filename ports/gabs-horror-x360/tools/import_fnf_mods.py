@@ -54,15 +54,15 @@ def extract_chart(z, name):
         blob += REC.pack(*row)
     return bytes(blob), None, {"custom_note_types":custom_types,"unsupported_note_types":sorted(unsupported_types)}
 
-def chart_paths(z, game):
-    prefix = "/assets/data/" if game == "sonic-exe" else "/mods/vs fanoncharav3/data/"
+def chart_paths(z):
+    prefix = "/mods/vs fanoncharav3/data/"
     return sorted(n for n in z.namelist()
         if n.lower().endswith(".json") and prefix in n.lower()
         and re.search(r"/[^/]+/[^/]+\.json$", n.lower())
         and not n.lower().endswith(("/meta.json", "/events.json", "/dialogue.json")))
 
-def audio_members(z, game, folder):
-    prefix = "/assets/songs/" if game == "sonic-exe" else "/mods/vs fanoncharav3/songs/"
+def audio_members(z, folder):
+    prefix = "/mods/vs fanoncharav3/songs/"
     base = prefix + folder.lower() + "/"
     found = {}
     for n in z.namelist():
@@ -96,12 +96,9 @@ def convert_audio(z, members, output):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--sonic")
-    ap.add_argument("--chara")
+    ap.add_argument("--chara", required=True, help="ZIP do mod Vs Fanon Chara V3")
     ap.add_argument("--out", required=True)
     args = ap.parse_args()
-    if not args.sonic and not args.chara:
-        ap.error("informe --sonic e/ou --chara")
     out = pathlib.Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     manifest = {"format":"GABS_MODS_V1","note_format":"CHR1","record_bytes":REC.size,
@@ -109,15 +106,16 @@ def main():
         "Personagens, sprites e cenarios ainda nao foram integrados."]}
     songs_lines = []
     total = 0
-    archives = [(g,p) for g,p in (("sonic-exe",args.sonic),("fanon-chara",args.chara)) if p]
-    for game, archive in archives:
+    archive = args.chara
+    game = "fanon-chara"
+    for archive in [archive]:
         entries = []
         with zipfile.ZipFile(archive) as z:
-            for source in chart_paths(z, game):
+            for source in chart_paths(z):
                 blob, error, note_meta = extract_chart(z, source)
                 folder = pathlib.PurePosixPath(source).parent.name
                 stem = pathlib.PurePosixPath(source).stem
-                modtag = "sx" if game == "sonic-exe" else "fc"
+                modtag = "fc"
                 folder_tag = re.sub(r"[^a-z0-9]+", "-", folder.lower()).strip("-")[:8]
                 unique = hashlib.sha1(source.encode("utf-8")).hexdigest()[:8]
                 slug = f"fnf-{modtag}-{folder_tag}-{unique}"[:30]
@@ -130,7 +128,7 @@ def main():
                 chart_path.write_bytes(blob)
                 item["note_count"] = struct.unpack(">I", blob[4:8])[0]
                 item.update(note_meta)
-                members = audio_members(z, game, folder)
+                members = audio_members(z, folder)
                 audio_path = out / (slug + ".wav")
                 ok, audio_error = convert_audio(z, members, audio_path)
                 if ok:
@@ -140,7 +138,7 @@ def main():
                         title = raw.get("song", stem) if isinstance(raw, dict) else stem
                     except Exception:
                         title = stem
-                    prefix = "Sonic.EXE" if game == "sonic-exe" else "Fanon Chara"
+                    prefix = "Fanon Chara"
                     display = (prefix + " - " + str(title))[:47]
                     songs_lines.append(f"{display}|{slug}|-1|{slug}\n")
                     item.update(status="ready-for-catalog",chart=chart_path.name,audio=audio_path.name,
