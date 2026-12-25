@@ -110,6 +110,46 @@ def main():
     args = ap.parse_args()
     out = pathlib.Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
+    # Pacote ja convertido (CHR1 + WAV + songs.txt): permite transportar os
+    # assets preparados sem exigir o ZIP original do mod na etapa de build.
+    with zipfile.ZipFile(args.chara) as probe:
+        names = set(probe.namelist())
+        if "songs.txt" in names:
+            lines = [line.strip() for line in probe.read("songs.txt").decode("utf-8-sig").splitlines() if line.strip()]
+            if len(lines) != 13:
+                raise SystemExit(f"Pacote Fanon convertido invalido: esperadas 13 faixas, recebidas {len(lines)}")
+            seen = set()
+            charts = []
+            for line in lines:
+                fields = line.split("|")
+                if len(fields) != 4:
+                    raise SystemExit(f"Manifesto songs.txt invalido: {line}")
+                title, audio, scene, chart = fields
+                if scene != "-1" or not title or not re.fullmatch(r"[A-Za-z0-9_-]{1,47}", audio) or not re.fullmatch(r"[A-Za-z0-9_-]{1,47}", chart):
+                    raise SystemExit(f"Entrada Fanon invalida: {line}")
+                if audio in seen or chart in seen:
+                    raise SystemExit(f"ID duplicado no pacote Fanon: {line}")
+                seen.update((audio, chart))
+                wav_name, chr_name = audio + ".wav", chart + ".chr"
+                if wav_name not in names or chr_name not in names:
+                    raise SystemExit(f"Asset ausente no pacote Fanon: {wav_name} / {chr_name}")
+                wav = probe.read(wav_name)
+                raw = probe.read(chr_name)
+                if len(wav) < 1024 or wav[:4] != b"RIFF" or len(raw) < 8 or raw[:4] != b"CHR1":
+                    raise SystemExit(f"Asset Fanon corrompido: {wav_name} / {chr_name}")
+                count = struct.unpack(">I", raw[4:8])[0]
+                if count < 1 or count > MAX_NOTES or len(raw) != 8 + count * REC.size:
+                    raise SystemExit(f"Chart CHR1 invalido: {chr_name}")
+                charts.append({"id":chart,"status":"ready-for-catalog","chart":chr_name,"audio":wav_name,"note_count":count,"source_chart":"preconverted-package"})
+            for line in lines:
+                _, audio, _, chart = line.split("|")
+                for filename in (audio + ".wav", chart + ".chr"):
+                    (out / filename).write_bytes(probe.read(filename))
+            (out / "songs.txt").write_text("\\n".join(lines) + "\\n", encoding="utf-8")
+            manifest = {"format":"GABS_MODS_V1","note_format":"CHR1","record_bytes":REC.size,"mods":[{"id":"fanon-chara","source_archive":pathlib.Path(args.chara).name,"charts":charts}],"converted_chart_count":13}
+            (out / "mods_manifest.json").write_text(json.dumps(manifest,ensure_ascii=False,indent=2)+"\\n",encoding="utf-8")
+            print("Pacote Fanon convertido validado e instalado:",len(charts),"faixas")
+            return
     manifest = {"format":"GABS_MODS_V1","note_format":"CHR1","record_bytes":REC.size,
         "mods":[],"limitations":["Scripts Lua/HScript, eventos customizados, shaders, stages e cutscenes nao sao executados.",
         "Personagens, sprites e cenarios ainda nao foram integrados."]}
