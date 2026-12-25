@@ -86,7 +86,7 @@ def convert_audio(z, members, output):
             voice_path = pathlib.Path(td) / "Voices.ogg"
             voice_path.write_bytes(z.read(voice))
             cmd += ["-i", str(voice_path), "-filter_complex",
-                    "[0:a][1:a]amix=inputs=2:duration=longest:normalize=0[a]", "-map", "[a]"]
+                    "[0:a][1:a]amix=inputs=2:duration=longest:normalize=1[a]", "-map", "[a]"]
         cmd += ["-ac", "2", "-ar", "48000", "-c:a", "adpcm_ima_wav",
                 "-block_size", "256", str(output)]
         run = subprocess.run(cmd, capture_output=True, text=True)
