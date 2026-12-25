@@ -78,17 +78,24 @@ static void load_folder_mods(void)
     if (!root) return;
     while ((category = readdir(root)) != NULL && assets.count < 64) {
         char category_path[64], active_path[80];
-        if (category->d_type != DT_DIR || !safe_mod_component(category->d_name)) continue;
+        if (!safe_mod_component(category->d_name)) continue;
         if (!mod_path_join(category_path, sizeof category_path, "game:\\mods\\", category->d_name, "") ||
             !mod_path_join(active_path, sizeof active_path, category_path, "\\active", "")) continue;
+        /* Nao dependa de dirent.d_type: alguns filesystems do console retornam DT_UNKNOWN. */
+        void *category_dir = opendir(category_path);
+        if (!category_dir) continue;
+        closedir(category_dir);
         void *active = opendir(active_path);
         struct dirent *mod;
         if (!active) continue;
         while ((mod = readdir(active)) != NULL && assets.count < 64) {
             char mod_path[96], manifest[112], line[160];
             FILE *f;
-            if (mod->d_type != DT_DIR || !safe_mod_component(mod->d_name)) continue;
+            if (!safe_mod_component(mod->d_name)) continue;
             if (!mod_path_join(mod_path, sizeof mod_path, active_path, "\\", mod->d_name)) continue;
+            void *mod_dir = opendir(mod_path);
+            if (!mod_dir) continue;
+            closedir(mod_dir);
             size_t mod_len = strlen(mod_path);
             if (mod_len + 1 >= sizeof mod_path) continue;
             mod_path[mod_len] = '\\';
