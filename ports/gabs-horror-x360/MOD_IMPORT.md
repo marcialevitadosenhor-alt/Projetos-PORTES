@@ -2,7 +2,7 @@
 
 ## Estado real dos arquivos
 - Vs Fanon Chara V3: ZIP recebido, integridade validada e conteudo extraido.
-- Vs Sonic.Exe Final: o arquivo recebido esta sem o diretorio central ZIP; nao pode ser listado ou extraido com seguranca. Precisa ser reenviado.
+- Vs Sonic.Exe Final: houve um novo envio, mas a copia acessivel nesta sessao continua sem o diretorio central ZIP (nao abre como ZIP valido). Nenhum chart/audio foi extraido deste novo envio; nao registrar as faixas como integradas. O arquivo binario original tambem nao foi enviado ao GitHub: o conector disponivel so grava arquivos de texto e nao suporta upload binario/LFS.
 - O importador aceita cada mod separadamente, para permitir avancar com o Fanon enquanto o Sonic.EXE e recuperado.
 
 ## Conversao implementada
@@ -30,10 +30,10 @@ GABS_FNF_SONIC_ZIP="/caminho/Vs Sonic.Exe Final.zip" ./build.sh "/caminho/Game o
 ```
 
 ## Ainda pendente
-- O ZIP Sonic.EXE precisa ser reenviado e analisado antes da conversao.
+- O ZIP Sonic.EXE precisa ser disponibilizado novamente em um arquivo ZIP valido antes da conversao. O upload atual nao pode ser arquivado no repositorio por esta via.
 - Personagens, spritesheets/XML, cenarios/stages, videos, shaders, cutscenes e eventos customizados ainda nao foram portados.
 - Scripts Lua/HScript nao sao executados; suas mecanicas precisam ser auditadas e reimplementadas em C.
 - Tipos customizados listados no manifesto ainda nao possuem comportamento visual ou gameplay equivalente.
 - Nao houve teste fisico no Xbox 360. Compilacao e simulacao nao substituem esse teste.
 
-Os ZIPs originais nao sao adicionados ao repositorio nem substituem assets do Gabs Horror 3D.
+Os ZIPs originais nao sao adicionados automaticamente ao repositorio nem substituem assets do Gabs Horror 3D. O repositorio conserva o importador e este registro de estado; os binarios originais ainda precisam ser adicionados por um canal de upload binario.
