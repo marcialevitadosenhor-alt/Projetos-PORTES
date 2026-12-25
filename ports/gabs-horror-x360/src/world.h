@@ -9,6 +9,32 @@
 
 typedef struct { int tex, frames, verts; float fps; volatile uint32_t *pos, *attr; float lo[3], hi[3]; } Chunk;
 typedef struct { float x, y, z, yaw, pitch, near, far, extent; } WorldCamera;
+
+/* Estado reutilizavel da cena. O explorador continua sendo o proprietario do
+ * ciclo de vida; estes passos isolam update/draw para futura composicao 3D/2D. */
+typedef struct {
+	WorldCamera camera;
+	Chunk *chunks;
+	uint32_t nchunks;
+	XsdkTexture *tex;
+	float *tri;
+	float eye, limit;
+	int gfx, opt, walk;
+	unsigned buttons, frame;
+} WorldRuntime;
+
+static void world_runtime_update(WorldRuntime *w, const INPUT_STATE *in)
+{
+	world_update_camera(&w->camera, w->tri, w->eye, &w->walk, &w->buttons, in);
+}
+
+static void world_runtime_draw(WorldRuntime *w)
+{
+	float m[16];
+	world_camera_matrix(m, &w->camera);
+	world_draw_chunks(m, w->camera.x, w->camera.y, w->camera.z, w->limit,
+		w->frame++, w->gfx, w->opt, w->chunks, w->nchunks, w->tex);
+}
 static XsdkShader world_vs, world_ps;
 static int world_vs_loaded, world_ps_loaded;
 static XsdkDepthStencilState world_depth;
@@ -381,23 +407,25 @@ static const char *explore(const char *dir, const char *file, int gfx, int opt)
 	int walk = tri != 0;
 	const float eye = start[3];
 	if (walk) camera.x = start[0], camera.y = start[1], camera.z = start[2], camera.pitch = 0;
-	unsigned buttons = 0;
+	WorldRuntime runtime = {
+		.camera = camera, .chunks = chunks, .nchunks = nchunks, .tex = tex,
+		.tri = tri, .eye = eye, .limit = limit, .gfx = gfx, .opt = opt,
+		.walk = walk, .buttons = 0, .frame = 0
+	};
 	uint32_t address;
 	// limpa profundidade antes do primeiro quadro
 	if (!NT_SUCCESS(xsdk_present_begin(&address, 5000))) goto done;
 	xsdk_gpu_set_target(W, H);
 	xsdk_gpu_resolve(address, W, H, 0xFF000000);
 	xsdk_present_end();
-	for (unsigned frame = 0;; frame++) {
+	for (;;) {
 		INPUT_STATE in = { 0 };
 		XamInputGetState(0, 0, &in);
 		if (in.gamepad.buttons & INPUT_GAMEPAD_BACK) break;
-		world_update_camera(&camera, tri, eye, &walk, &buttons, &in);
-		float m[16];
-		world_camera_matrix(m, &camera);
+		world_runtime_update(&runtime, &in);
 		if (!NT_SUCCESS(xsdk_present_begin(&address, 5000))) break;
 		xsdk_gpu_set_target(W, H);
-		world_draw_chunks(m, camera.x, camera.y, camera.z, limit, frame, gfx, opt, chunks, nchunks, tex);
+		world_runtime_draw(&runtime);
 		xsdk_gpu_resolve(address, W, H, 0xFF000000);
 		xsdk_present_end();
 	}
