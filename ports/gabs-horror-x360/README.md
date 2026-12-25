@@ -47,12 +47,12 @@ Original: GDevelop (JavaScript, PixiJS/Three.js) em Electron. Nao ha codigo nati
 - O evento original confirma que a esquiva so pode ser acionada em `Termination`, com gameplay pronto, fora de Botplay, por Space ou `SpacePressed`. No porte, R3 foi adotado como equivalente de Space no controle Xbox; o indicador `ESQUIVA` aparece durante os 222 ms e respeita os 102 ms de recarga.
 - Ainda pendem a animacao original `hey`, o audio `qt_dodge01.ogg` e a conexao com a fila real de impactos (`Pending`/`ImpactCursor`), portanto a esquiva ainda nao evita dano real no jogo. O dreno continuo tambem segue pendente ate confirmar sua unidade e ponto de aplicacao no evento original.
 
-## Mods Friday Night Funkin' — importacao em andamento (25/12/2026)
-- Fanon Chara ZIP validado: 13 charts / 28.192 notas convertidos para CHR1; 12 passaram na simulacao. Musophobia impossible gera aviso por densidade/empilhamento (190 notas nao acertadas no teste de 16 ms).
-- 13 faixas OGG do Fanon convertidas localmente para WAV IMA ADPCM estereo 48 kHz; Inst e Voices sao misturadas quando ambas existem (~135 MB no total).
-- O catalogo aceita nome de exibicao separado do ID do chart e o build adiciona as faixas importadas a `songs.txt`; palco padrao ate converter os stages especificos.
+## Mod Friday Night Funkin' — Vs Fanon Chara V3
+- Unico mod mantido no escopo; Vs Sonic.EXE foi cancelado e nao deve entrar no pacote.
+- Fanon Chara: 13 charts / 28.192 notas convertidos; 12 passaram na simulacao. Musophobia impossible gera aviso por densidade/empilhamento (190 notas nao acertadas no teste de 16 ms).
+- 13 faixas OGG foram convertidas localmente para WAV IMA ADPCM estereo 48 kHz; Inst e Voices sao misturadas quando ambas existem (~135 MB no total).
+- O build aceita somente `GABS_FNF_CHARA_ZIP` para importar o mod; palco padrao ate converter os stages especificos.
 - Tipos nativos Hurt Note/Suicide/Muddle/Majin sao mapeados. Tipos proprios como Static, GF Sing, NOTE_karma, NOTE_hate e mini knife ficam listados para reimplementacao.
-- Sonic.EXE ainda nao foi processado: o ZIP recebido esta sem diretorio central e precisa ser reenviado.
 - Personagens, sprites, stages, videos, shaders, cutscenes e Lua/HScript ainda pendentes. Nenhum teste fisico no Xbox 360 foi feito.
 - Detalhes: `MOD_IMPORT.md`.
 
