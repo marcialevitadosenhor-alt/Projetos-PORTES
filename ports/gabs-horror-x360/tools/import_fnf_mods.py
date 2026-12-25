@@ -58,7 +58,7 @@ def audio_members(z, game, folder):
     found = {}
     for n in z.namelist():
         low = n.lower()
-        if low.startswith(base):
+        if base in low:
             leaf = low.rsplit("/", 1)[-1]
             if leaf in ("inst.ogg", "voices.ogg"):
                 found[leaf] = n
