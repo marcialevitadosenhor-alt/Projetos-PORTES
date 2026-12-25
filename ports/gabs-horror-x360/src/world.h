@@ -19,7 +19,7 @@ static void world_update_camera(WorldCamera *, const float *, float, int *, unsi
 typedef struct {
 	WorldCamera camera;
 	Chunk *chunks;
-	uint32_t nchunks;
+	uint32_t nchunks, ntex;
 	XsdkTexture *tex;
 	float *tri;
 	float eye, limit;
@@ -327,32 +327,28 @@ static void world_release_scene(Chunk *chunks, uint32_t nchunks, XsdkTexture *te
 	free(grid.first);
 	free(grid.list);
 	memset(&grid, 0, sizeof grid);
-	if (f) fclose(f);
-}
-
-static const char *explore(const char *dir, const char *file, int gfx, int opt)
+	if (f) fclose(fstatic int world_load(WorldRuntime *w, const char *dir, const char *file, int gfx, int opt)
 {
 	char path[128];
 	struct { char magic[4]; uint32_t ntex, nchunks; float cam[6]; } head;
-	const char *result = "Falha ao carregar o 3D (memoria ou arquivo)";
 	XsdkTexture *tex = 0;
 	Chunk *chunks = 0;
 	uint32_t ntex = 0, nchunks = 0;
 	float *tri = 0;
 	snprintf(path, sizeof path, "%s%s", dir, file);
 	FILE *f = fopen(path, "rb");
-	if (!f) return result;
-	if (fread(&head, sizeof head, 1, f) != 1 || memcmp(head.magic, "SCN1", 4) || !head.ntex || !head.nchunks || head.ntex > 2048 || head.nchunks > 16384) goto done;
+	if (!f) return 0;
+	if (fread(&head, sizeof head, 1, f) != 1 || memcmp(head.magic, "SCN1", 4) || !head.ntex || !head.nchunks || head.ntex > 2048 || head.nchunks > 16384) goto fail;
 	tex = calloc(head.ntex, sizeof *tex);
 	chunks = calloc(head.nchunks, sizeof *chunks);
-	if (!tex || !chunks) goto done;
+	if (!tex || !chunks) goto fail;
 	for (; ntex < head.ntex; ntex++) {
 		uint32_t size[2];
-		if (fread(size, 4, 2, f) != 2 || !size[0] || !size[1] || size[0] > 1024 || size[1] > 1024) goto done;
+		if (fread(size, 4, 2, f) != 2 || !size[0] || !size[1] || size[0] > 1024 || size[1] > 1024) goto fail;
 		uint32_t *texels = malloc((size_t)size[0] * size[1] * 4);
 		uint32_t levels = 1;
 		const uint32_t fsize[2] = { size[0], size[1] };
-		if (!texels || fread(texels, 4, (size_t)fsize[0] * fsize[1], f) != (size_t)fsize[0] * fsize[1]) { free(texels); goto done; }
+		if (!texels || fread(texels, 4, (size_t)fsize[0] * fsize[1], f) != (size_t)fsize[0] * fsize[1]) { free(texels); goto fail; }
 		// ALTO ou otimizacao maxima: texturas grandes pela metade (menos memoria e banda)
 		if ((gfx == 0 || opt == 3) && (size[0] > 256 || size[1] > 256)) {
 			size[0] = fsize[0] / 2; size[1] = fsize[1] / 2;
@@ -362,20 +358,20 @@ static const char *explore(const char *dir, const char *file, int gfx, int opt)
 		while ((size[0] | size[1]) >> levels) levels++;
 		if (!NT_SUCCESS(xsdk_texture_create(&tex[ntex], XSDK_FORMAT_A8R8G8B8, size[0], size[1], levels, true))) {
 			free(texels);
-			goto done;
+			goto fail;
 		}
 		upload_mips(&tex[ntex], texels, size[0], size[1], levels);
 		xsdk_gpu_invalidate(tex[ntex].address, tex[ntex].size_bytes);
 		free(texels);
 	}
-	for (; nchunks < head.nchunks; nchunks++) {
-		Chunk *c = &chunks[nchunks];
+	while (nchunks < head.nchunks) {
+		Chunk *c = &chunks[nchunks++];
 		uint32_t h[3];
-		if (fread(h, 4, 3, f) != 3 || fread(&c->fps, 4, 1, f) != 1 || h[0] >= ntex || !h[1] || h[1] > 64 || !h[2] || h[2] > 65535) goto done;
+		if (fread(h, 4, 3, f) != 3 || fread(&c->fps, 4, 1, f) != 1 || h[0] >= ntex || !h[1] || h[1] > 64 || !h[2] || h[2] > 65535) goto fail;
 		c->tex = h[0];
 		c->frames = h[1];
 		c->verts = h[2];
-		if (!(c->pos = read_gpu(f, (size_t)c->frames * c->verts * 12))) goto done;
+		if (!(c->pos = read_gpu(f, (size_t)c->frames * c->verts * 12))) goto fail;
 		for (int k = 0; k < 3; k++) c->lo[k] = 1e30f, c->hi[k] = -1e30f;
 		const volatile float *pf = (const volatile float *)c->pos;
 		for (int v = 0; v < c->frames * c->verts; v++)
@@ -384,7 +380,7 @@ static const char *explore(const char *dir, const char *file, int gfx, int opt)
 				if (value < c->lo[k]) c->lo[k] = value;
 				if (value > c->hi[k]) c->hi[k] = value;
 			}
-		if (!(c->attr = read_gpu(f, (size_t)c->verts * 12))) { xsdk_gpu_free(c->pos); goto done; }
+		if (!(c->attr = read_gpu(f, (size_t)c->verts * 12))) goto fail;
 	}
 	WorldCamera camera = { .x = head.cam[0], .y = head.cam[1], .z = head.cam[2], .yaw = head.cam[3], .pitch = head.cam[4] };
 	const float ext = head.cam[5];
@@ -411,14 +407,36 @@ static const char *explore(const char *dir, const char *file, int gfx, int opt)
 	int walk = tri != 0;
 	const float eye = start[3];
 	if (walk) camera.x = start[0], camera.y = start[1], camera.z = start[2], camera.pitch = 0;
-	WorldRuntime runtime = {
-		.camera = camera, .chunks = chunks, .nchunks = nchunks, .tex = tex,
+
+	*w = (WorldRuntime){
+		.camera = camera, .chunks = chunks, .nchunks = nchunks, .ntex = ntex, .tex = tex,
 		.tri = tri, .eye = eye, .limit = limit, .gfx = gfx, .opt = opt,
 		.walk = walk, .buttons = 0, .frame = 0
 	};
+	fclose(f);
+	return 1;
+fail:
+	world_release_scene(chunks, nchunks, tex, ntex, tri, f);
+	return 0;
+}
+
+static void world_free(WorldRuntime *w)
+{
+	if (!w) return;
+	world_release_scene(w->chunks, w->nchunks, w->tex, w->ntex, w->tri, 0);
+	memset(w, 0, sizeof *w);
+}
+
+static const char *explore(const char *dir, const char *file, int gfx, int opt)
+{
+	WorldRuntime runtime = { 0 };
+	if (!world_load(&runtime, dir, file, gfx, opt))
+		return "Falha ao carregar o 3D (memoria ou arquivo)";
 	uint32_t address;
-	// limpa profundidade antes do primeiro quadro
-	if (!NT_SUCCESS(xsdk_present_begin(&address, 5000))) goto done;
+	if (!NT_SUCCESS(xsdk_present_begin(&address, 5000))) {
+		world_free(&runtime);
+		return "Falha ao apresentar cena 3D";
+	}
 	xsdk_gpu_set_target(W, H);
 	xsdk_gpu_resolve(address, W, H, 0xFF000000);
 	xsdk_present_end();
@@ -433,8 +451,7 @@ static const char *explore(const char *dir, const char *file, int gfx, int opt)
 		xsdk_gpu_resolve(address, W, H, 0xFF000000);
 		xsdk_present_end();
 	}
-	result = 0;
-done:
-	world_release_scene(chunks, nchunks, tex, ntex, tri, f);
-	return result;
+	world_free(&runtime);
+	return 0;
+}ult;
 }
