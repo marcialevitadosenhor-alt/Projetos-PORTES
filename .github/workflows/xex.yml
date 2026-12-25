@@ -49,6 +49,7 @@ jobs:
             *) echo "ERRO: a URL do mod precisa usar HTTPS"; exit 1 ;;
           esac
           test -s /tmp/fanon-chara-v3.zip
+          python3 -m zipfile -t /tmp/fanon-chara-v3.zip
       - name: Build Xbox 360 package
         env:
           GABS_FNF_CHARA_ZIP: ${{ inputs.fanon_zip_url != '' && '/tmp/fanon-chara-v3.zip' || '' }}
