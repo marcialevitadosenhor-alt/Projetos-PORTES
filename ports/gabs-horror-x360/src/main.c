@@ -55,10 +55,19 @@ static void library_rebuild_assets(void) {
 }
 static int safe_mod_component(const char *s)
 {
-    if (!s || !*s || strlen(s) > 40 || !strcmp(s, ".") || !strcmp(s, "..")) return 0;
+    if (!s || !*s || strlen(s) > 24 || !strcmp(s, ".") || !strcmp(s, "..")) return 0;
     for (; *s; ++s)
         if (!( (*s >= 'a' && *s <= 'z') || (*s >= 'A' && *s <= 'Z') ||
                (*s >= '0' && *s <= '9') || *s == '-' || *s == '_' )) return 0;
+    return 1;
+}
+static int mod_path_join(char *out, size_t cap, const char *a, const char *b, const char *c)
+{
+    const size_t na = strlen(a), nb = strlen(b), nc = strlen(c);
+    if (na + nb + nc >= cap) return 0;
+    memcpy(out, a, na);
+    memcpy(out + na, b, nb);
+    memcpy(out + na + nb, c, nc + 1);
     return 1;
 }
 /* Mods externos: mods/<categoria>/active/<id>/songs.txt + WAV/CHR/cenas no mesmo diretorio. */
@@ -68,19 +77,20 @@ static void load_folder_mods(void)
     struct dirent *category;
     if (!root) return;
     while ((category = readdir(root)) != NULL && assets.count < 64) {
-        char category_path[128], active_path[160];
+        char category_path[64], active_path[80];
         if (category->d_type != DT_DIR || !safe_mod_component(category->d_name)) continue;
-        snprintf(category_path, sizeof category_path, "game:\\mods\\%s", category->d_name);
-        snprintf(active_path, sizeof active_path, "%s\\active", category_path);
+        if (!mod_path_join(category_path, sizeof category_path, "game:\\mods\\", category->d_name, "") ||
+            !mod_path_join(active_path, sizeof active_path, category_path, "\\active", "")) continue;
         DIR *active = opendir(active_path);
         struct dirent *mod;
         if (!active) continue;
         while ((mod = readdir(active)) != NULL && assets.count < 64) {
-            char mod_path[192], manifest[224], line[160];
+            char mod_path[96], manifest[112], line[160];
             FILE *f;
             if (mod->d_type != DT_DIR || !safe_mod_component(mod->d_name)) continue;
-            snprintf(mod_path, sizeof mod_path, "%s\\%s\\", active_path, mod->d_name);
-            snprintf(manifest, sizeof manifest, "%ssongs.txt", mod_path);
+            if (!mod_path_join(mod_path, sizeof mod_path, active_path, "\\", mod->d_name) ||
+                !mod_path_join(mod_path, sizeof mod_path, mod_path, "\\", "")) continue;
+            if (!mod_path_join(manifest, sizeof manifest, mod_path, "", "songs.txt")) continue;
             f = fopen(manifest, "rb");
             if (!f) continue;
             while (assets.count < 64 && fgets(line, sizeof line, f)) {
