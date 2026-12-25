@@ -89,7 +89,7 @@ static void load_folder_mods(void)
         struct dirent *mod;
         if (!active) continue;
         while ((mod = readdir(active)) != NULL && assets.count < 64) {
-            char mod_path[96], manifest[112], line[160];
+            char mod_path[128], manifest[144], line[160];
             FILE *f;
             if (!safe_mod_component(mod->d_name)) continue;
             if (!mod_path_join(mod_path, sizeof mod_path, active_path, "\\", mod->d_name)) continue;
