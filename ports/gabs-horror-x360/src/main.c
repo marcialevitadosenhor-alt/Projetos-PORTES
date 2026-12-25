@@ -13,7 +13,7 @@
 #include "xsdk/thread.h"
 #include "xsdk/xam.h"
 
-#define DIR "game:\\data\\"
+#define DATA_DIR "game:\\data\\"
 static uint32_t canvas[W * H] __attribute__((aligned(16)));
 static Assets assets;
 static Adpcm song;
@@ -245,7 +245,7 @@ static const char RESTART[] = "";
 static const char *play(const Song *s)
 {
 	char path[192];
-	const char *song_dir = s->dir[0] ? s->dir : DIR;
+	const char *song_dir = s->dir[0] ? s->dir : DATA_DIR;
 	int count = 0;
 	snprintf(path, sizeof path, "%s%s.chr", song_dir, s->chart[0] ? s->chart : s->name);
 	Note *n = load_chart(path, &count);
@@ -385,7 +385,7 @@ static int fail(const char *what, uint32_t status)
 int main(void)
 {
 	xsdk_log_write("inicio");
-	if (!load_assets(&assets, DIR)) {
+	if (!load_assets(&assets, DATA_DIR)) {
 		static char why[96];
 		snprintf(why, sizeof why, "Arquivo faltando ou cortado: data\\%s", load_missing);
 		return fail(why, 0);
@@ -480,7 +480,7 @@ int main(void)
 			if (mode) {
 				draw_menu(canvas, &assets, mode, sel[mode], &cfg, 0, "", "Carregando...");
 				show();
-				message = explore(DIR, assets.worlds[sel[mode]].file, cfg.gfx, cfg.opt);
+				message = explore(DATA_DIR, assets.worlds[sel[mode]].file, cfg.gfx, cfg.opt);
 			} else {
 				do message = play(&assets.songs[sel[mode]]); while (message == RESTART);
 			}
