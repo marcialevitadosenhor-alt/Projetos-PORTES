@@ -46,6 +46,13 @@ Original: GDevelop (JavaScript, PixiJS/Three.js) em Electron. Nao ha codigo nati
 - **Ainda nao e uma integracao jogavel:** os charts importados nao estao no menu nem ligados ao audio; OGG/vozes, sprites, personagens, cenarios, videos, Lua/HScript, eventos customizados e shaders ainda precisam de conversao/implementacao. Nenhum dos dois mods foi validado no console.
 - Detalhes e comando de build: `MOD_IMPORT.md`.
 
+## Mods Friday Night Funkin' — conversao inicial (25/12/2026)
+- Fanon Chara ZIP validado: 13 charts / 28.192 notas convertidos para CHR1; 12 charts passaram na simulacao automatica. Musophobia impossible gera aviso por densidade de notas (190 nao acertadas no teste a 16 ms).
+- Audio Inst + Voices (quando existe) e convertido por FFmpeg para WAV IMA ADPCM estereo 48 kHz, formato lido pelo runtime. 13 faixas convertidas em teste local (~135 MB).
+- O catalogo agora aceita nome de exibicao separado do ID de chart; `songs.txt` pode incluir as musicas adicionais e o palco padrao e usado enquanto o stage original nao for convertido.
+- Sonic.EXE permanece bloqueado: o ZIP recebido nao tem diretorio central, entao precisa ser reenviado. Personagens, sprites, stages, videos e scripts Lua/HScript ainda nao foram portados. Nenhum teste no Xbox 360 foi feito.
+- Detalhes: `MOD_IMPORT.md`.
+
 ## Onde parou / proximos passos
 - Testar no console a ultima release (nada foi testado em hardware ate agora).
 - Termination: o evento normal de `code12.js` agora aplica `LossMultiplier=2.175` e ganho de vida `1.085`; as demais musicas mantem multiplicadores base 1. Ainda falta portar mudancas dinamicas de dificuldade/evento ao longo da musica.
