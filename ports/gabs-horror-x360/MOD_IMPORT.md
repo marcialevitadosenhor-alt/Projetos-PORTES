@@ -1,27 +1,39 @@
 # Importacao dos mods FNF (Xbox 360)
 
-## Fontes recebidas
-- Vs Sonic.Exe Final: ZIP validado; 11 charts padrao encontrados.
-- Vs Fanon Chara V3: ZIP validado; 13 charts padrao encontrados.
+## Estado real dos arquivos
+- Vs Fanon Chara V3: ZIP recebido, integridade validada e conteudo extraido.
+- Vs Sonic.Exe Final: o arquivo recebido esta sem o diretorio central ZIP; nao pode ser listado ou extraido com seguranca. Precisa ser reenviado.
+- O importador aceita cada mod separadamente, para permitir avancar com o Fanon enquanto o Sonic.EXE e recuperado.
 
-## Conversao adicionada
-`tools/import_fnf_mods.py` converte notas padrao de charts Kade/Psych para o formato CHR1 que o porte ja carrega. Os arquivos resultantes ficam em `data/mods/*.chr`, e `data/mods_manifest.json` registra a origem, quantidade de notas e itens que exigem tratamento manual.
+## Conversao implementada
+`tools/import_fnf_mods.py`:
+- Converte charts padrao Kade/Psych para CHR1 com registros de 12 bytes.
+- Separa nome exibido e ID do chart, gerando IDs unicos curtos para o catalogo do Xbox.
+- Extrai Inst.ogg e Voices.ogg quando disponivel, mistura as vozes com a instrumental e converte para WAV IMA ADPCM estereo 48 kHz, bloco de 256 bytes, formato lido pelo runtime.
+- Gera `fnf-*.chr`, `fnf-*.wav`, `mods_songs.txt` e `mods_manifest.json`.
+- Tipos conhecidos Hurt Note, Suicide, Muddle e Majin sao mapeados para os tipos nativos correspondentes. Tipos proprios como Static, GF Sing, StaticAlt, Alt Anim Note, NOTE_karma, NOTE_hate e mini knife ficam identificados no manifesto para reimplementacao.
 
-No build, passe os dois caminhos por variaveis de ambiente:
+## Validacao local do Fanon Chara
+- 13 charts e 28.192 notas convertidos.
+- 12 charts passaram na simulacao automatica sem erros.
+- Musophobia (impossible) gerou 190 notas nao acertadas na simulacao de 16 ms por causa de densidade/empilhamento; fica como aviso de revisao, nao como arquivo corrompido.
+- As 13 faixas OGG foram convertidas em teste local para WAV IMA ADPCM; tamanho agregado aproximado de 135 MB.
+- Uma faixa com vozes foi decodificada e o WAV resultante confirmou formato IMA ADPCM, 2 canais, 48 kHz e bloco de 256 bytes.
+
+## Integracao no runtime
+- O catalogo de musicas aceita quatro campos: nome exibido, base do audio, numero da cena e ID do chart. Linhas antigas de tres campos continuam compativeis.
+- O build acrescenta as faixas importadas a `songs.txt`; as musicas usam o palco padrao enquanto o stage especifico nao for convertido.
+- Passe um ou ambos os ZIPs ao build:
 ```sh
-GABS_FNF_SONIC_ZIP="/caminho/Vs Sonic.Exe Final.zip" \
-GABS_FNF_CHARA_ZIP="/caminho/Vs Fanon Chara V3.zip" \
-./build.sh "/caminho/Game original" "/caminho/xsdk"
+GABS_FNF_CHARA_ZIP="/caminho/Vs Fanon Chara V3.zip" ./build.sh "/caminho/Game original" "/caminho/xsdk"
+GABS_FNF_SONIC_ZIP="/caminho/Vs Sonic.Exe Final.zip" ./build.sh "/caminho/Game original" "/caminho/xsdk"
 ```
-O build roda o simulador de charts tambem nos CHR1 importados.
 
-## Limites atuais — nao confundir conversao com integracao jogavel
-- Esta etapa converteu/automatizou somente a estrutura padrao das notas (tempo, faixa, lado e duracao de hold).
-- Os 24 charts identificados foram convertidos em teste local: 11 Sonic.EXE e 13 Fanon Chara.
-- As faixas convertidas do Fanon passam a ser adicionadas a `songs.txt` e ao menu de musicas; o runtime separa nome exibido e ID do chart. A cena usa o palco padrao enquanto o stage especifico nao for convertido.
-- Audio OGG, vozes, spritesheets/XML, personagens, cenarios, videos, eventos customizados, shaders, cutscenes e scripts Lua/HScript nao foram portados nesta etapa.
-- Nenhum script do mod e executado. Mecanicas de Lua/HScript precisam ser reimplementadas em C apos auditoria individual.
-- O formato CHR1 tem quatro faixas por lado; charts com formatos especiais, eventos ou notetypes customizados precisam de conversao manual.
-- Compilacao e simulacao de charts nao substituem teste real no Xbox 360.
+## Ainda pendente
+- O ZIP Sonic.EXE precisa ser reenviado e analisado antes da conversao.
+- Personagens, spritesheets/XML, cenarios/stages, videos, shaders, cutscenes e eventos customizados ainda nao foram portados.
+- Scripts Lua/HScript nao sao executados; suas mecanicas precisam ser auditadas e reimplementadas em C.
+- Tipos customizados listados no manifesto ainda nao possuem comportamento visual ou gameplay equivalente.
+- Nao houve teste fisico no Xbox 360. Compilacao e simulacao nao substituem esse teste.
 
-Os ZIPs originais nao sao copiados para o repositorio nem alteram os assets originais do Gabs Horror 3D.
+Os ZIPs originais nao sao adicionados ao repositorio nem substituem assets do Gabs Horror 3D.
