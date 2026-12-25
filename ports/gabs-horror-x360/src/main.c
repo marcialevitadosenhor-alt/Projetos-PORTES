@@ -100,7 +100,7 @@ static void load_folder_mods(void)
                 Song candidate = {0};
                 int fields = sscanf(line, "%47[^|]|%31[^|]|%d|%47[^\r\n]",
                                     candidate.name, candidate.audio, &candidate.scene, candidate.chart);
-                if (fields < 3 || candidate.scene < 0 || candidate.scene > 999 ||
+                if (fields < 3 || candidate.scene < -1 || candidate.scene > 999 ||
                     !safe_mod_component(candidate.audio)) continue;
                 if (fields < 4) snprintf(candidate.chart, sizeof candidate.chart, "%s", candidate.name);
                 if (!safe_mod_component(candidate.chart) || !candidate.name[0]) continue;
