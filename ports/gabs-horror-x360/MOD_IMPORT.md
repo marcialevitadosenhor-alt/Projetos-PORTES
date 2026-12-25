@@ -18,7 +18,7 @@ O build roda o simulador de charts tambem nos CHR1 importados.
 ## Limites atuais — nao confundir conversao com integracao jogavel
 - Esta etapa converteu/automatizou somente a estrutura padrao das notas (tempo, faixa, lado e duracao de hold).
 - Os 24 charts identificados foram convertidos em teste local: 11 Sonic.EXE e 13 Fanon Chara.
-- Os charts ainda nao aparecem no menu de musicas do jogo: falta catalogo de selecao e ligacao dos IDs ao carregador de audio.
+- As faixas convertidas do Fanon passam a ser adicionadas a `songs.txt` e ao menu de musicas; o runtime separa nome exibido e ID do chart. A cena usa o palco padrao enquanto o stage especifico nao for convertido.
 - Audio OGG, vozes, spritesheets/XML, personagens, cenarios, videos, eventos customizados, shaders, cutscenes e scripts Lua/HScript nao foram portados nesta etapa.
 - Nenhum script do mod e executado. Mecanicas de Lua/HScript precisam ser reimplementadas em C apos auditoria individual.
 - O formato CHR1 tem quatro faixas por lado; charts com formatos especiais, eventos ou notetypes customizados precisam de conversao manual.
