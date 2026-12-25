@@ -18,7 +18,7 @@ def extract_chart(z, name):
     song = payload(read_json(z, name))
     out = []
     custom_types = {}
-    kind_map = {"hurt note":1, "suicide":2, "muddle":3, "majin":4}
+    kind_map = {"hurt note":1, "suicide":2, "muddle":3, "majin":4, "gf sing":5}
     unsupported_types = set()
     for sec in song.get("notes", []):
         if not isinstance(sec, dict):
