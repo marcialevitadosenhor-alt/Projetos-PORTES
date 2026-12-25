@@ -506,7 +506,7 @@ title_menu:
 		old = b;
 		if (hit & INPUT_GAMEPAD_DPAD_UP) { title_sel = (title_sel + 3) % 4; ui_move_sound(); }
 		if (hit & INPUT_GAMEPAD_DPAD_DOWN) { title_sel = (title_sel + 1) % 4; ui_move_sound(); }
-		if (hit & (INPUT_GAMEPAD_BACK | INPUT_GAMEPAD_B)) goto shutdown;
+		if ((hit & INPUT_GAMEPAD_BACK) || (!title_page && (hit & INPUT_GAMEPAD_B))) goto shutdown;
 		if (hit & INPUT_GAMEPAD_A) {
 			ui_confirm_sound();
 			if (title_sel == 0) break;
