@@ -2,6 +2,11 @@
 
 Original: GDevelop (JavaScript, PixiJS/Three.js) em Electron. Nao ha codigo nativo para recompilar: o runtime precisa ser reescrito.
 
+## Manifestos de musicas e fases 3D
+- O quinto campo opcional de cada linha de `songs.txt` associa explicitamente a musica a um arquivo SCN1, por exemplo `Nome|audio|0|chart|w12.scn`. Os formatos antigos de tres e quatro campos continuam aceitos.
+- O campo de fase e o catalogo `worlds.txt` aceitam apenas nomes simples de arquivo com letras, numeros, hífen e sublinhado (ate 15 caracteres); caminhos, barras e sequencias de diretorio sao rejeitados antes de abrir arquivos.
+- A associacao e apenas metadado neste momento: a fase 3D ainda nao esta composta com a partida musical.
+
 ## Destaque visual dos mods Friday Night Funkin'
 - As músicas importadas são identificadas pelo áudio `fnf-` e recebem selo FNF, faixa de seleção roxo/magenta e texto em rosa com sombra reforçada para diferenciar a tipografia das músicas originais.
 - As músicas continuam na mesma lista de seleção; não altera charts, áudio nem ordem.

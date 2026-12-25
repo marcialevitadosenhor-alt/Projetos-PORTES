@@ -16,6 +16,15 @@ typedef struct { Image bg, stage, note[4], rec[4], glow[4], special[4][4], font;
 
 static uint32_t be32(const uint8_t *b) { return (uint32_t)b[0] << 24 | b[1] << 16 | b[2] << 8 | b[3]; }
 static char load_missing[64]; // ultimo arquivo que nao abriu ou veio cortado
+// Arquivos SCN1 sao nomes simples, nunca caminhos fornecidos pelo manifesto.
+static int safe_world_filename(const char *s)
+{
+	if (!s || !*s || strlen(s) > 15 || !strcmp(s, ".") || !strcmp(s, "..")) return 0;
+	for (; *s; ++s)
+		if (!( (*s >= 'a' && *s <= 'z') || (*s >= 'A' && *s <= 'Z') ||
+		       (*s >= '0' && *s <= '9') || *s == '-' || *s == '_' )) return 0;
+	return 1;
+}
 static int load_image(Image *im, const char *dir, const char *name)
 {
 	snprintf(load_missing, sizeof load_missing, "%s", name);
@@ -64,7 +73,7 @@ static int load_assets(Assets *a, const char *dir)
 		char world_file[17] = {0};
 		int fields = sscanf(line, "%47[^|]|%31[^|]|%d|%47[^|]|%16[^\r\n]",
 			s->name, s->audio, &s->scene, s->chart, world_file);
-		if (fields >= 3 && (fields < 5 || strlen(world_file) <= 15)) {
+		if (fields >= 3 && (fields < 5 || safe_world_filename(world_file))) {
 			if (fields < 4) snprintf(s->chart, sizeof s->chart, "%s", s->name);
 			if (fields == 5) snprintf(s->world_file, sizeof s->world_file, "%s", world_file);
 			snprintf(s->dir, sizeof s->dir, "%s", dir);

@@ -333,6 +333,7 @@ static void world_release_scene(Chunk *chunks, uint32_t nchunks, XsdkTexture *te
 static int world_load(WorldRuntime *w, const char *dir, const char *file, int gfx, int opt)
 {
 	char path[128];
+	if (!w || !dir || !safe_world_filename(file)) return 0;
 	struct { char magic[4]; uint32_t ntex, nchunks; float cam[6]; } head;
 	XsdkTexture *tex = 0;
 	Chunk *chunks = 0;
