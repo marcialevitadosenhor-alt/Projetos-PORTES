@@ -46,6 +46,8 @@ static void composite_write(volatile uint32_t *dst, const void *src, uint32_t by
 	xsdk_gpu_invalidate(xsdk_gpu_address(dst), bytes);
 }
 
+static void world_runtime_draw(WorldRuntime *w);
+
 static int world_composite_present(WorldRuntime *w, uint32_t *canvas, uint32_t address)
 {
 	if (!w || !canvas || !composite_ready) return 0;
