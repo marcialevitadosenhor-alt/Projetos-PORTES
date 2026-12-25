@@ -308,14 +308,23 @@ static void draw_menu(uint32_t *c, const Assets *a, int worlds, int sel, const C
 	const int count = worlds ? a->nworlds : a->count;
 	for (int i = sel / 12 * 12; i < count && i < sel / 12 * 12 + 12; i++)
 	{
+		const int is_mod = !worlds && !strncmp(a->songs[i].audio, "fnf-", 4);
 		char name[29];
 		snprintf(name, sizeof name, "%s", worlds ? a->worlds[i].name : a->songs[i].name);
 		const int y = 140 + i % 12 * 38;
-		if (i == sel) { // barra vermelha no item escolhido
-			rect(c, 684, y - 3, 544, 36, 0xFFC0101A);
-			rect(c, 684, y - 3, 10, 36, 0xFFFF5050);
+		if (i == sel) {
+			rect(c, 684, y - 3, 544, 36, is_mod ? 0xFF39204F : 0xFFC0101A);
+			rect(c, 684, y - 3, 10, 36, is_mod ? 0xFFFF70D0 : 0xFFFF5050);
 		}
-		text(c, a, 706, y, i == sel ? 0xFFFFFFFF : 0xFFC8A8A8, name);
+		if (is_mod) {
+			// Identidade visual exclusiva dos mods FNF: selo, sombra e tipografia reforcada.
+			rect(c, 698, y + 2, 66, 27, i == sel ? 0xFFB52A83 : 0xFF542044);
+			text(c, a, 706, y + 1, 0xFFFFFFFF, "FNF");
+			text(c, a, 780, y + 2, 0xFF4A1738, name);
+			text(c, a, 779, y + 1, i == sel ? 0xFFFFD8F2 : 0xFFFF91D8, name);
+		} else {
+			text(c, a, 706, y, i == sel ? 0xFFFFFFFF : 0xFFC8A8A8, name);
+		}
 	}
 	char help[30];
 	snprintf(help, sizeof help, "%s", message);
