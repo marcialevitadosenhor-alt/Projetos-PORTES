@@ -191,11 +191,11 @@ def main():
                     display = (prefix + " - " + str(title))[:47]
                     songs_lines.append(f"{display}|{slug}|-1|{slug}\n")
                     unsupported = note_meta.get("unsupported_note_types", [])
-                unsupported_count = sum(note_meta.get("custom_note_types", {}).get(name, 0) for name in unsupported)
-                item.update(status=("ready-with-unsupported-note-types" if unsupported else "ready-for-catalog"),
-                            chart=chart_path.name, audio=audio_path.name,
-                            voices_mixed=bool(members.get("voices.ogg")),
-                            unsupported_note_count=unsupported_count)
+                    unsupported_count = sum(note_meta.get("custom_note_types", {}).get(name, 0) for name in unsupported)
+                    item.update(status=("ready-with-unsupported-note-types" if unsupported else "ready-for-catalog"),
+                                chart=chart_path.name, audio=audio_path.name,
+                                voices_mixed=bool(members.get("voices.ogg")),
+                                unsupported_note_count=unsupported_count)
                 else:
                     item.update(status="chart-only-audio-failed",chart=chart_path.name,audio_error=audio_error)
                 total += 1
