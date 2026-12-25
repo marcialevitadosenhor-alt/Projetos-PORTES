@@ -53,6 +53,53 @@ class ImporterTests(unittest.TestCase):
         self.assertEqual(meta["custom_note_types"]["Static"], 1)
         self.assertEqual(sum(meta["custom_note_types"][name] for name in meta["unsupported_note_types"]), 1)
 
+    def test_preconverted_package_preserves_unsupported_note_metadata(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = pathlib.Path(td)
+            archive_path = root / "Fanon-converted.zip"
+            out = root / "active" / "vs-fanon-chara-v3"
+            lines = []
+            charts = []
+            payloads = {}
+            for i in range(13):
+                audio, chart = f"audio-{i}", f"chart-{i}"
+                lines.append(f"Fanon Chara - Song {i}|{audio}|-1|{chart}")
+                raw = b"CHR1" + struct.pack(">I", 1) + importer.REC.pack(1000, 0, 0, 0, 1)
+                payloads[audio + ".wav"] = b"RIFF" + bytes(1100)
+                payloads[chart + ".chr"] = raw
+                item = {
+                    "id": chart,
+                    "status": "ready-with-unsupported-note-types" if i == 0 else "ready-for-catalog",
+                    "chart": chart + ".chr",
+                    "audio": audio + ".wav",
+                    "note_count": 1,
+                    "custom_note_types": {"Static": 1} if i == 0 else {},
+                    "unsupported_note_types": ["Static"] if i == 0 else [],
+                    "unsupported_note_count": 1 if i == 0 else 0,
+                }
+                charts.append(item)
+            technical_manifest = {
+                "format": "GABS_MODS_V1",
+                "note_format": "CHR1",
+                "record_bytes": importer.REC.size,
+                "mods": [{"id": "fanon-chara", "charts": charts}],
+                "converted_chart_count": 13,
+            }
+            with zipfile.ZipFile(archive_path, "w") as archive:
+                archive.writestr("songs.txt", "\n".join(lines) + "\n")
+                archive.writestr("mods_manifest.json", json.dumps(technical_manifest))
+                for name, data in payloads.items():
+                    archive.writestr(name, data)
+            with mock.patch.object(sys, "argv", [
+                "import_fnf_mods.py", "--chara", str(archive_path), "--out", str(out),
+            ]):
+                importer.main()
+            result = json.loads((out / "mods_manifest.json").read_text())
+            first = result["mods"][0]["charts"][0]
+            self.assertEqual(first["status"], "ready-with-unsupported-note-types")
+            self.assertEqual(first["unsupported_note_types"], ["Static"])
+            self.assertEqual(first["unsupported_note_count"], 1)
+
     def test_full_import_writes_runtime_folder_manifest(self):
         chart = {
             "song": {
