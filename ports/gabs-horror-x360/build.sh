@@ -17,7 +17,7 @@ cp build-hello/hello.xex out/GabsHorror360/teste.xex
 cp build/gabs.xex out/GabsHorror360/
 python3 tools/convert_ui.py "$1" out/GabsHorror360/data
 python3 tools/convert_songs.py "$1" out/GabsHorror360/data
-# Mods FNF opcionais: informe os dois ZIPs via variaveis de ambiente.
+# Mods FNF opcionais: informe um ou ambos os ZIPs via variaveis de ambiente.
 if [ -n "${GABS_FNF_SONIC_ZIP:-}" ] || [ -n "${GABS_FNF_CHARA_ZIP:-}" ]; then
     if [ -n "${GABS_FNF_SONIC_ZIP:-}" ] && [ -n "${GABS_FNF_CHARA_ZIP:-}" ]; then
         python3 tools/import_fnf_mods.py --sonic "$GABS_FNF_SONIC_ZIP" --chara "$GABS_FNF_CHARA_ZIP" --out out/GabsHorror360/data
