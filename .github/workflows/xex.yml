@@ -3,6 +3,9 @@ on:
   push:
     paths: ['ports/gabs-horror-x360/**', '.github/workflows/xex.yml']
   workflow_dispatch:
+concurrency:
+  group: gabs-horror-x360-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   xex:
     permissions:
