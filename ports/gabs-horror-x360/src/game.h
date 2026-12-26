@@ -347,6 +347,7 @@ static void draw_results(uint32_t *c, const Assets *a, const char *name, const P
 	big_text(c, a, 635, 0xFFA0A0A0, 1, "A: voltar   Y: jogar de novo");
 }
 // worlds != 0 mostra a lista de cenarios e modelos 3D no lugar das musicas.
+static int down_scroll; // 1 = setas embaixo
 typedef struct { int gfx, opt, offset, player_only; } Config; // player_only centraliza as notas do jogador
 static const char *const gfx_name[3] = { "ALTO", "ULTRA", "EXTREMO" };
 static const char *const opt_name[4] = { "DESLIGADA", "EQUILIBRADA", "OTIMIZADA", "MAXIMA" };
@@ -620,6 +621,8 @@ static void draw_title_menu(uint32_t *c, const Assets *a, int ms, int selected, 
             text(c, a, 660, 290, 0xFF7AF0FF, gfx_name[cfg->gfx]);
             text(c, a, 660, 350, 0xFF7AF0FF, opt_name[cfg->opt]);
             text(c, a, 660, 410, 0xFF7AF0FF, cfg->player_only ? "SO JOGADOR" : "DOIS LADOS");
+            text(c, a, 230, 470, 0xFFFFFFFF, "A: SETAS");
+            text(c, a, 660, 470, 0xFF7AF0FF, down_scroll ? "EMBAIXO" : "EM CIMA");
             text(c, a, 230, 550, 0xFFD0D8FF, "B/START: VOLTAR");
         } else {
             big_text(c, a, 160, 0xFFFFFFFF, 2, "CREDITOS");
@@ -676,6 +679,14 @@ static void draw_background(uint32_t *c, const uint32_t *bg, int now)
 		for (int x = 0; x < n; x++) d[shift > 0 ? x : W - 1 - x] = s[shift > 0 ? 0 : W - 1];
 	}
 }
+#define SY(y) (down_scroll ? H - (y) : (y))
+// escurece a faixa das notas so com deslocamento de bits (muito mais barato que blend)
+static void shade(uint32_t *c, int x0, int width)
+{
+	for (int y = 0; y < H; y++)
+		for (uint32_t *p = c + y * W + x0, *e = p + width; p < e; p++)
+			*p = 0xFF000000 | (((*p >> 1) & 0x7F7F7F) + ((*p >> 3) & 0x1F1F1F));
+}
 static void draw_play_layer(uint32_t *c, const Assets *a, const Note *n, int count, const Play *p, int now, unsigned held, const char *message, const Scene *scene, int player_only, int with_background)
 {
 	static const uint32_t color[4] = { 0xFFC24B99, 0xFF00C0FF, 0xFF12FA05, 0xFFF9393F };
@@ -687,14 +698,14 @@ static void draw_play_layer(uint32_t *c, const Assets *a, const Note *n, int cou
 	// Layout solo: quatro colunas centralizadas, sem o campo do oponente.
 	const int player_x = player_only ? 452 : 785;
 	if (player_only) blend(c, 400, 0, 480, H, 0xFF000000, 92);
-	else blend(c, 720, 0, 505, H, 0xFF000000, 100);
+	else shade(c, 720, 505);
 	for (int l = 0; l < 4; l++) {
 		if (held >> l & 1) {
-			blend(c, player_x + lane_x[l] - 55, 110, 110, 460, color[l], 36);
-			if (fx_opt < 2) center(c, &a->glow[l], player_x + lane_x[l], 110, 0xFFFFFFFF);
+			blend(c, player_x + lane_x[l] - 55, down_scroll ? H - 570 : 110, 110, 460, color[l], 36);
+			if (fx_opt < 2) center(c, &a->glow[l], player_x + lane_x[l], SY(110), 0xFFFFFFFF);
 		}
-		if (!player_only) center(c, &a->rec[l], 120 + lane_x[l], 110, 0xFF808080);
-		center(c, &a->rec[l], player_x + lane_x[l], 110, held >> l & 1 ? 0xFFFFFFFF : now - fx_miss_at < 180 ? 0xFFFF4040 : 0xFF909090);
+		if (!player_only) center(c, &a->rec[l], 120 + lane_x[l], SY(110), 0xFF808080);
+		center(c, &a->rec[l], player_x + lane_x[l], SY(110), held >> l & 1 ? 0xFFFFFFFF : now - fx_miss_at < 180 ? 0xFFFF4040 : 0xFF909090);
 	}
 	// O chart e ordenado por tempo: pula notas antigas fora da janela visivel.
 	for (int i = note_lower_bound(n, count, now - p->max_hold_ms - 200); i < count; i++) {
@@ -708,12 +719,13 @@ static void draw_play_layer(uint32_t *c, const Assets *a, const Note *n, int cou
 			const int top = y < 110 ? 110 : y, end = 110 + (dt + n[i].len) * 6 / 10;
 			if (end > top) { // cauda com borda, miolo claro e ponta
 				const unsigned alpha = player && n[i].done == 1 ? 80 : 210;
-				blend(c, x - 20, top, 40, end - top, color[l], alpha);
-				blend(c, x - 6, top, 12, end - top, 0xFFFFFFFF, alpha / 2);
-				blend(c, x - 14, end, 28, 10, color[l], alpha);
+				blend(c, x - 20, down_scroll ? H - end : top, 40, end - top, color[l], alpha);
+				blend(c, x - 6, down_scroll ? H - end : top, 12, end - top, 0xFFFFFFFF, alpha / 2);
+				blend(c, x - 14, down_scroll ? H - end - 10 : end, 28, 10, color[l], alpha);
 			}
 		}
 		if (n[i].done || (!player && dt <= 0)) continue;
+		y = SY(y);
 		const int kind = n[i].kind;
 		if (kind >= NOTE_HURT && kind <= NOTE_MAJIN) { // especiais nativos pulsam; muddle tambem balanca
 			const int k = now / 4 % 128, pulse = k < 64 ? k : 127 - k;
@@ -733,22 +745,23 @@ static void draw_play_layer(uint32_t *c, const Assets *a, const Note *n, int cou
 		const int age = now - fx_hits[e].t, big = fx_hits[e].big, l = fx_hits[e].lane;
 		if (!big || age < 0 || age > 260) continue;
 		const int cx = player_x + lane_x[l], fade = 255 - age * 255 / 260;
-		if (age < 110 && fx_opt < 3) center(c, &a->glow[l], cx, 110, 0xFFFFFFFF);
+		if (age < 110 && fx_opt < 3) center(c, &a->glow[l], cx, SY(110), 0xFFFFFFFF);
 		for (int k = 0; k < sparks[fx_opt]; k++) {
 			const int r = 40 + age * (big > 1 ? 9 : 6) / 20, size = 4 + fade / 40;
-			blend(c, cx + dir[k][0] * r / 10, 110 + dir[k][1] * r / 10 + age * age / 1500, size, size, k & 1 ? 0xFFFFFFFF : color[l], fade);
+			blend(c, cx + dir[k][0] * r / 10, SY(110) + dir[k][1] * r / 10 + age * age / 1500, size, size, k & 1 ? 0xFFFFFFFF : color[l], fade);
 		}
 	}
 	char s[64];
 	snprintf(s, sizeof s, "PONTOS %d  COMBO %d  ERROS %d", p->score, p->combo, p->misses);
-	blend(c, 340, 632, 600, 70, 0xFF000000, 150);
-	text(c, a, 360, 670, 0xFFFFFFFF, s);
-	rect(c, 340, 640, 600, 18, 0xFFB02020);
-	rect(c, 340, 640, (int)(600 * p->health), 18, 0xFF30D030);
+	const int hud = down_scroll ? -610 : 0;
+	blend(c, 340, 632 + hud, 600, 70, 0xFF000000, 150);
+	text(c, a, 360, 670 + hud, 0xFFFFFFFF, s);
+	rect(c, 340, 640 + hud, 600, 18, 0xFFB02020);
+	rect(c, 340, 640 + hud, (int)(600 * p->health), 18, 0xFF30D030);
 	big_text(c, a, 300, now - fx_miss_at < 180 ? 0xFFFF4040 : 0xFFFFFF40, 3, message);
 	if (dodge_active(p, now)) {
-		blend(c, 930, 48, 150, 42, 0xFF9A0C0C, 210);
-		text(c, a, 944, 54, 0xFFFFFFFF, "ESQUIVA");
+		blend(c, 1100, 340, 150, 42, 0xFF9A0C0C, 210);
+		text(c, a, 1114, 346, 0xFFFFFFFF, "ESQUIVA");
 	}
 }
 

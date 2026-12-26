@@ -70,5 +70,30 @@ for line in (mod / "songs.txt").read_text(encoding="utf-8").splitlines():
 songs = data / "songs.txt"
 songs.write_text("".join(lines) + songs.read_text(encoding="utf-8"), encoding="utf-8")
 print("Chara no menu:", len(lines))
+# fundo de cada musica, tirado das imagens do proprio mod
+import json, struct, zipfile, io, os
+from PIL import Image
+art = {"best-friends": "flowehthing", "borracho": "borracho", "genocide": "justblackbro", "too-upset": "justblackbro",
+       "vindication": "justblackbro", "greetings": "justblackbro", "hijo-de-la-gran-puta": "scarybg",
+       "unfairness": "scarybg", "musophobia": "mouse", "reason": "ladiarreadebambainon"}
+z = zipfile.ZipFile(os.environ["GABS_FNF_CHARA_ZIP"])
+done = 0
+for item in json.loads((mod / "mods_manifest.json").read_text(encoding="utf-8"))["mods"][0]["charts"]:
+    want = art.get(pathlib.PurePosixPath(item["source_chart"]).parent.name.lower())
+    found = [n for n in z.namelist() if want and n.lower().endswith("/images/" + want + ".png")]
+    if not found or not (data / (item["id"] + ".wav")).exists():
+        continue
+    im = Image.open(io.BytesIO(z.read(found[0]))).convert("RGBA")
+    flat = Image.new("RGBA", im.size, (0, 0, 0, 255))
+    flat.alpha_composite(im)
+    k = max(1280 / im.width, 720 / im.height)
+    flat = flat.resize((round(im.width * k), round(im.height * k)), Image.LANCZOS)
+    x, y = (flat.width - 1280) // 2, (flat.height - 720) // 2
+    px = flat.crop((x, y, x + 1280, y + 720)).tobytes("raw", "BGRA")
+    argb = bytearray(px); argb[0::4], argb[1::4], argb[2::4], argb[3::4] = px[3::4], px[2::4], px[1::4], px[0::4]
+    (data / (item["id"] + ".bg")).write_bytes(struct.pack(">II", 1280, 720) + argb)
+    done += 1
+print("Fundos da Chara:", done)
+assert done >= 10, "faltaram fundos da Chara"
 PY
 fi

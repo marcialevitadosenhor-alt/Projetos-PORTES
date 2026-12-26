@@ -100,3 +100,4 @@ Copie out/GabsHorror360 (gabs.xex + data/) para o console e abra gabs.xex. O log
 - Menu Pennywise animado (assets/menu_bg.jpg); acesso ao modo 3D e textos "3D" removidos do menu.
 - Depois: fases 3D fora do pacote (sem convert_3d); 13 faixas Chara copiadas para data/ no topo do menu. Nao testado no console.
 - Erro no console "data\\stage.raw faltando": causa nao confirmada (arquivo integro no release 285). O jogo agora calcula o palco a partir de bg.raw e o erro diz o motivo.
+- v287: relogio de notas suavizado (audio_ms), faixa de notas sem blend, opcao de setas embaixo (A em OPCOES), fundos das faixas Chara (.bg). Falta: personagens/eventos da Chara, ler mods Psych direto no console, confirmar travamento resolvido (ver linha "desempenho" no gabs.log).

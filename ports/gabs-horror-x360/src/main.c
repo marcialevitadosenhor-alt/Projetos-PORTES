@@ -83,9 +83,25 @@ static uint64_t clock_ms(void)
 }
 static int audio_ms(void)
 {
+	static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
+	static double base, last_raw;
+	static uint64_t changed;
 	XsdkAudioStats st;
+	if (wall_ms >= 0) return wall_ms;
+	pthread_mutex_lock(&lock);
 	song_stats(&st);
-	return wall_ms >= 0 ? wall_ms : (int)((uint64_t)st.played * 16 / 3);
+	const double raw = st.played * (16.0 / 3);
+	const uint64_t now = clock_ms();
+	if (raw != last_raw) { last_raw = raw; changed = now; }
+	const double error = (double)now - base - raw;
+	double value = raw;
+	if (now - changed < 100) { // audio andando
+		if (error > 60 || error < -60) base = (double)now - raw;
+		else base += error / 64;
+		value = (double)now - base;
+	}
+	pthread_mutex_unlock(&lock);
+	return value < 0 ? 0 : (int)value;
 }
 static void *read_taps(void *unused)
 {
@@ -267,6 +283,7 @@ static void load_config(void)
 		cfg.gfx = c.gfx; cfg.opt = c.opt; cfg.offset = c.offset;
 		int player_only;
 		if (fscanf(f, "%d", &player_only) == 1 && (player_only == 0 || player_only == 1)) cfg.player_only = player_only;
+		if (fscanf(f, "%d", &player_only) == 1) down_scroll = player_only == 1;
 	}
 	if (f) fclose(f);
 }
@@ -274,7 +291,7 @@ static void save_config(void)
 {
 	FILE *f = fopen(CONFIG, "wb");
 	if (!f) { xsdk_log_write("sem permissao para gravar config"); return; }
-	fprintf(f, "%d %d %d %d\n", cfg.gfx, cfg.opt, cfg.offset, cfg.player_only);
+	fprintf(f, "%d %d %d %d %d\n", cfg.gfx, cfg.opt, cfg.offset, cfg.player_only, down_scroll);
 	fclose(f);
 }
 static int show(void)
@@ -374,6 +391,9 @@ static const char *play(const Song *s)
 	} else {
 		/* Faixas de mods sem stage usam o palco padrao, sem falso erro de arquivo. */
 		free_scene(&scene);
+		char bg_name[48];
+		snprintf(bg_name, sizeof bg_name, "%s.bg", s->audio); // fundo proprio da faixa de mod, se houver
+		if (load_image(&scene.bg, song_dir, bg_name) && (scene.bg.w != W || scene.bg.h != H)) free_scene(&scene);
 	}
 	WorldRuntime world = { 0 };
 	int world_loaded = 0;
@@ -638,6 +658,7 @@ title_menu:
 				if (hit & INPUT_GAMEPAD_DPAD_LEFT) cfg.opt = (cfg.opt + 3) % 4;
 				if (hit & INPUT_GAMEPAD_DPAD_RIGHT) cfg.opt = (cfg.opt + 1) % 4;
 				if (hit & INPUT_GAMEPAD_Y) { cfg.player_only ^= 1; ui_confirm_sound(); }
+				if (hit & INPUT_GAMEPAD_A) { down_scroll ^= 1; save_config(); }
 				if (memcmp(&before, &cfg, sizeof cfg)) save_config();
 			}
 		} else {
