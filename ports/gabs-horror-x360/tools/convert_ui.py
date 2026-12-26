@@ -18,6 +18,21 @@ for x in range(90):
     fade.paste(255 - x * 255 // 90, (539 - 89 + x, 0, 540 - 89 + x, 720))
 bg.paste(side, (0, 0), fade)
 save("bg.raw", bg)
+assets = pathlib.Path(__file__).parent.parent / "assets"
+# menu inicial: palhaco com balao, deslocado para a esquerda para os botoes nao cobrirem
+art = Image.open(assets / "title.jpg").convert("RGB").resize((1280, 720), Image.LANCZOS)
+edge = Image.new("L", art.size, 255)
+for x in range(200):
+    edge.paste(255 - x * 255 // 199, (1080 + x, 0, 1081 + x, 720))
+title = Image.new("RGB", art.size)
+title.paste(art, (-140, 0), edge)
+save("title.raw", title)
+# tela de carregamento: rosto no escuro, centralizado sobre preto
+art = Image.open(assets / "load.jpg").convert("RGB")
+art = art.resize((round(art.width * 720 / art.height), 720), Image.LANCZOS)
+load = Image.new("RGB", (1280, 720))
+load.paste(art, ((1280 - art.width) // 2, 0))
+save("load.raw", load)
 save("stage.raw", ImageEnhance.Brightness(bg).enhance(0.4))
 COLOR = [(194, 75, 153), (0, 192, 255), (18, 250, 5), (249, 57, 63)]
 SPECIAL = [(120, 10, 10), (235, 235, 235), (230, 200, 20), (60, 40, 190)]  # hurt, suicide, muddle, majin

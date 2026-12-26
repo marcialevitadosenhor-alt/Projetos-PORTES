@@ -14,7 +14,7 @@ typedef struct { int x, y; Image im; } Frame;
 typedef struct { int n, fps; Frame *f; } Anim;
 typedef struct { Image bg; Anim anim[3][5]; int lane[3], start[3], until[3]; } Scene; // gf, oponente, jogador
 typedef struct { char name[48], file[16]; } World;
-typedef struct { Image bg, stage, note[4], rec[4], glow[4], special[4][4], font; uint16_t *video; int video_frames; Song songs[64]; int count; World worlds[64]; int nworlds; } Assets;
+typedef struct { Image title, load, bg, stage, note[4], rec[4], glow[4], special[4][4], font; uint16_t *video; int video_frames; Song songs[64]; int count; World worlds[64]; int nworlds; } Assets;
 
 static uint32_t be32(const uint8_t *b) { return (uint32_t)b[0] << 24 | b[1] << 16 | b[2] << 8 | b[3]; }
 static char load_missing[64]; // ultimo arquivo que nao abriu ou veio cortado
@@ -48,7 +48,7 @@ fail:
 static int load_assets(Assets *a, const char *dir)
 {
 	char name[32], line[128];
-	int ok = load_image(&a->bg, dir, "bg.raw") && load_image(&a->stage, dir, "stage.raw") && load_image(&a->font, dir, "font.raw");
+	int ok = load_image(&a->title, dir, "title.raw") && load_image(&a->load, dir, "load.raw") && load_image(&a->bg, dir, "bg.raw") && load_image(&a->stage, dir, "stage.raw") && load_image(&a->font, dir, "font.raw");
 	for (int i = 0; ok && i < 4; i++) {
 		snprintf(name, sizeof name, "note%d.raw", i);
 		ok = load_image(&a->note[i], dir, name);
@@ -391,6 +391,20 @@ static void big_text_at(uint32_t *c, const Assets *a, int x, int y, uint32_t col
                     c[(y + j) * W + x + i] = color;
     }
 }
+// Menu inicial: chuva caindo nas laterais e olhos pulsando.
+static void draw_title_back(uint32_t *c, const Assets *a, int ms)
+{
+	memcpy(c, a->title.px, W * H * 4);
+	const int wave = ms / 8 % 512, pulse = wave < 256 ? wave : 511 - wave;
+	glow_dot(c, 475, 209, 9 + pulse / 40, 40 + pulse / 3);
+	glow_dot(c, 543, 203, 9 + pulse / 40, 40 + pulse / 3);
+	for (int i = 0; i < 70; i++) {
+		const int x = (i * 197) % W, y = (i * 311 + ms * (5 + i % 4) / 8) % (H + 40) - 20;
+		if (x > 260 && x < 760) continue; // nao risca o personagem
+		for (int j = 0; j < 14; j++)
+			if (y + j >= 0 && y + j < H) c[(y + j) * W + x] = 0xFF5C7C86;
+	}
+}
 static void draw_library_menu(uint32_t *c, const Assets *a, const LibraryEntry *entries, int total, int selected, int ms)
 {
     draw_video(c, a, ms);
@@ -476,10 +490,9 @@ static void wrapped(uint32_t *c, const Assets *a, int x, int y, int cols, uint32
 }
 static void draw_loading(uint32_t *c, const Assets *a, const char *name)
 {
-    draw_video(c, a, 0);
-    card(c, 240, 260, 800, 200, 24, 0xFF101850, 0xFF0C0C30, 255);
-    text(c, a, 640 - 13 * 9, 300, 0xFF7AF0FF, "CARREGANDO...");
-    text(c, a, 640 - (int)strlen(name) * 9, 380, 0xFFFFFFFF, name);
+    memcpy(c, a->load.px, W * H * 4);
+    text(c, a, 640 - 13 * 9, 630, 0xFFFF2A2A, "CARREGANDO...");
+    text(c, a, 640 - (int)strlen(name) * 9, 668, 0xFFFFFFFF, name);
 }
 
 static void draw_selection_menu(uint32_t *c, const Assets *a, int worlds, int sel,
@@ -568,7 +581,7 @@ static void draw_selection_menu(uint32_t *c, const Assets *a, int worlds, int se
 static void draw_title_menu(uint32_t *c, const Assets *a, int ms, int selected, int page, const Config *cfg)
 {
     // Video original ao fundo, coberto pelo azul do hub.
-    draw_video(c, a, ms);
+    draw_title_back(c, a, ms);
     text(c, a, 66, 34, 0xFFFFFFFF, "GABS HORROR");
     text(c, a, 1124, 34, 0xFFFFFFFF, "X360");
 
@@ -579,14 +592,14 @@ static void draw_title_menu(uint32_t *c, const Assets *a, int ms, int selected, 
             "EQUIPE E AGRADECIMENTOS", "ENCERRAR O JOGO"
         };
         const int active = selected >= 0 && selected < 4 ? selected : 0;
-        big_text_at(c, a, 646, 90, 0xFFFF2A2A, 3, "GABS HORROR");
+        big_text_at(c, a, 862, 110, 0xFFFF2A2A, 2, "GABS HORROR");
         for (int i = 0; i < 4; i++) {
             const int y = 200 + i * 100;
-            if (i == active) rect(c, 732, y - 6, 436, 84, 0xFFFF5050);
-            rect(c, 738, y, 424, 72, i == active ? 0xFFC0101A : 0xFF200608);
-            text(c, a, 950 - (int)strlen(options[i]) * 9, y + 20, 0xFFFFFFFF, options[i]);
+            if (i == active) rect(c, 874, y - 6, 372, 84, 0xFFFF5050);
+            rect(c, 880, y, 360, 72, i == active ? 0xFFC0101A : 0xFF200608);
+            text(c, a, 1060 - (int)strlen(options[i]) * 9, y + 20, 0xFFFFFFFF, options[i]);
         }
-        text(c, a, 950 - (int)strlen(hints[active]) * 9, 610, 0xFFFFD040, hints[active]);
+        text(c, a, 1246 - (int)strlen(hints[active]) * 18, 610, 0xFFFFD040, hints[active]);
         text(c, a, 66, 676, 0xFFD0D8FF, "A: ABRIR   DIRECIONAL: NAVEGAR   B: SAIR");
     } else {
         card(c, 140, 120, 1000, 500, 24, 0xFF101850, 0xFF0C0C30, 225);

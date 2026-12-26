@@ -367,6 +367,7 @@ static const char *play(const Song *s)
 		if (n[i].len > p.max_hold_ms) p.max_hold_ms = n[i].len;
 	draw_loading(canvas, &assets, s->name);
 	show();
+	xsdk_thread_sleep(1200); // tempo de ver a tela de carregamento
 	if (s->scene >= 0) {
 		if (!load_scene(&scene, song_dir, s->scene))
 			xsdk_log_write("sem cena para %s", s->name);
