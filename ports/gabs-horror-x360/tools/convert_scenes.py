@@ -14,15 +14,42 @@ def argb(im):
     r, g, b, a = im.split()
     return Image.merge("RGBA", (a, r, g, b)).tobytes()
 
+_files_by_name = None
+
 def find(suffix):
-    suffix = suffix.lower()
-    hit = sorted((k for k in res if k.endswith("/" + suffix)), key=lambda k: ("vsgabs" not in k, len(k)))
-    return Image.open(src / res[hit[0]]).convert("RGBA") if hit else None
+    global _files_by_name
+    # Resource names podem variar em caixa e separador entre Windows/GDevelop e Linux.
+    suffix = suffix.replace("\\\\", "/").replace("\\", "/").lower().lstrip("/")
+    hit = sorted((k for k in res if k.replace("\\\\", "/").replace("\\", "/").lower().endswith("/" + suffix)),
+                 key=lambda k: ("vsgabs" not in k.lower(), len(k)))
+    # Alguns atlases referenciam texturas pelo nome curto, sem a pasta do personagem.
+    if not hit:
+        base = pathlib.PurePosixPath(suffix).name
+        hit = sorted((k for k in res if pathlib.PurePosixPath(k.replace("\\\\", "/").lower()).name == base),
+                     key=lambda k: ("vsgabs" not in k.lower(), len(k)))
+    if _files_by_name is None:
+        _files_by_name = {p.name.lower(): p for p in src.rglob("*") if p.is_file()}
+    for key in hit:
+        file = src / res[key]
+        if not file.is_file():
+            file = _files_by_name.get(pathlib.Path(res[key].replace("\\\\", "/")).name.lower())
+        if file and file.is_file():
+            try:
+                with Image.open(file) as image_file:
+                    return image_file.convert("RGBA").copy()
+            except (OSError, ValueError) as e:
+                print("  textura invalida:", suffix, file.name, e)
+    if hit:
+        print("  textura ausente:", suffix, "->", res[hit[0]])
+    return None
 
 def atlas_character(name, j, base, role):
     """Personagem do Adobe Animate: cada quadro e montado com pecas do atlas e uma matriz por peca."""
     at = j["adobeAtlas"]
     tex = [find(f"{name}/{t}") for t in at["textures"]]
+    missing = [at["textures"][i] for i, image in enumerate(tex) if image is None]
+    if missing:
+        raise ValueError(f"atlas {name}: texturas nao encontradas: {', '.join(missing)}")
     parts = {}
     def piece(i):
         if i not in parts:

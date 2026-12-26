@@ -1,9 +1,10 @@
 // Gabs Horror 3D, Xbox 360: menu de musicas e jogo de ritmo.
 #include <pthread.h>
-#include <time.h>
+#include <dirent.h>
 #include "adpcm.h"
 #include "game.h"
 #include "world.h"
+#include "qt_draw.h"
 #include "xsdk/audio.h"
 #include "xsdk/gpu.h"
 #include "xsdk/kernel.h"
@@ -13,12 +14,20 @@
 #include "xsdk/thread.h"
 #include "xsdk/xam.h"
 
-#define DIR "game:\\data\\"
+#define DATA_DIR "game:\\data\\"
 static uint32_t canvas[W * H] __attribute__((aligned(16)));
 static Assets assets;
 static Adpcm song;
 static volatile int stop, paused, ended;
+static volatile unsigned audio_queued;
 static Scene scene;
+static Qt qt;
+static QtArt qt_art;
+static volatile unsigned dodge_sounds;
+static volatile int qt_on;
+static Scene menu_preview_scene;
+static int menu_preview_index = -2, menu_preview_mode = -1;
+static int world_ready;
 
 static void *feed(void *unused)
 {
@@ -29,39 +38,227 @@ static void *feed(void *unused)
 		float *out;
 		if (!NT_SUCCESS(xsdk_audio_next_frame(100, &out))) continue;
 		memset(out, 0, XSDK_AUDIO_FRAME_FLOATS * sizeof *out);
+		int eof = 0;
 		for (int i = 0; i < XSDK_AUDIO_FRAME_SAMPLES; i++) {
 			int16_t s[2];
-			if (!adpcm_next(&song, s)) { ended = 1; break; }
+			if (!adpcm_next(&song, s)) { eof = 1; break; }
 			out[XSDK_AUDIO_FRONT_LEFT * XSDK_AUDIO_FRAME_SAMPLES + i] = s[0] / 32768.0f;
 			out[XSDK_AUDIO_FRONT_RIGHT * XSDK_AUDIO_FRAME_SAMPLES + i] = s[1] / 32768.0f;
 		}
+		if (qt_on) /* sons dos ataques no ponto exato da musica */
+			qt_mix(&qt, audio_queued * XSDK_AUDIO_FRAME_SAMPLES, dodge_sounds,
+				out + XSDK_AUDIO_FRONT_LEFT * XSDK_AUDIO_FRAME_SAMPLES,
+				out + XSDK_AUDIO_FRONT_RIGHT * XSDK_AUDIO_FRAME_SAMPLES, XSDK_AUDIO_FRAME_SAMPLES);
 		xsdk_audio_queue_frame();
+		++audio_queued;
+		/* EOF so vale depois que o ultimo bloco entrou na fila de reproducao. */
+		if (eof) ended = 1;
 	}
 	return 0;
 }
 
-static XsdkTexture frame;
-static Config cfg = { 1, 1, 0 };
-#define CONFIG "game:\\config.txt"
-static int clock_ms(void)
+static Config cfg = { 1, 1, 0, 0 };
+/* O desenho pode levar dezenas de ms por quadro. Uma linha so para o controle guarda cada
+   toque com o relogio do audio, para nenhuma nota se perder nem chegar atrasada. */
+static const unsigned lane_mask[4] = { INPUT_GAMEPAD_DPAD_LEFT | INPUT_GAMEPAD_X, INPUT_GAMEPAD_DPAD_DOWN | INPUT_GAMEPAD_A,
+	INPUT_GAMEPAD_DPAD_UP | INPUT_GAMEPAD_Y, INPUT_GAMEPAD_DPAD_RIGHT | INPUT_GAMEPAD_B };
+static struct { int lane, time; } taps[64];
+static volatile unsigned tap_head, tap_tail;
+static volatile int tap_stop;
+static int audio_ms(void)
 {
-	struct timespec t;
-	clock_gettime(CLOCK_MONOTONIC, &t);
-	return (int)((uint64_t)t.tv_sec * 1000 + t.tv_nsec / 1000000);
+	XsdkAudioStats st;
+	xsdk_audio_stats(&st);
+	return (int)((uint64_t)st.played * 16 / 3);
+}
+static void *read_taps(void *unused)
+{
+	(void)unused;
+	xsdk_thread_move(4);
+	INPUT_STATE in = { 0 };
+	unsigned old = XamInputGetState(0, 0, &in) == ERROR_SUCCESS ? in.gamepad.buttons : 0;
+	while (!tap_stop) {
+		if (XamInputGetState(0, 0, &in) == ERROR_SUCCESS) {
+			const unsigned b = in.gamepad.buttons, hit = b & ~old;
+			old = b;
+			for (int l = 0; !paused && l < 4; l++)
+				if ((hit & lane_mask[l]) && tap_head - tap_tail < 64) {
+					taps[tap_head % 64].lane = l;
+					taps[tap_head % 64].time = audio_ms() - cfg.offset;
+					__sync_synchronize();
+					tap_head++;
+				}
+		}
+		xsdk_thread_sleep(4);
+	}
+	return 0;
+}
+static XsdkTexture frame;
+#define CONFIG "hdd:\\gabs_horror_config.txt"
+#define LIBRARY_FILE "hdd:\\gabs_horror_biblioteca.txt"
+static Song all_songs[64];
+static LibraryEntry library_entries[64];
+static int all_song_count, library_selected;
+static int library_original_index(const Song *song) { for (int i = 0; i < all_song_count; ++i) if (!strcmp(all_songs[i].name, song->name)) return i; return 0; }
+static void library_rebuild_assets(void) {
+    assets.count = 0;
+    for (int i = 0; i < all_song_count; ++i) if (!library_entries[i].hidden && assets.count < 64) assets.songs[assets.count++] = all_songs[i];
+}
+static int safe_mod_component(const char *s)
+{
+    if (!s || !*s || strlen(s) > 47 || !strcmp(s, ".") || !strcmp(s, "..")) return 0;
+    for (; *s; ++s)
+        if (!( (*s >= 'a' && *s <= 'z') || (*s >= 'A' && *s <= 'Z') ||
+               (*s >= '0' && *s <= '9') || *s == '-' || *s == '_' )) return 0;
+    return 1;
+}
+static int safe_mod_song_name(const char *s)
+{
+    if (!s || !*s || strlen(s) > 47) return 0;
+    for (; *s; ++s) {
+        unsigned char ch = (unsigned char)*s;
+        if (ch < 0x20 || ch == 0x7f || ch == '|' || ch == '/' || ch == '\\') return 0;
+    }
+    return 1;
+}
+static int mod_path_join(char *out, size_t cap, const char *a, const char *b, const char *c)
+{
+    const size_t na = strlen(a), nb = strlen(b), nc = strlen(c);
+    if (na + nb + nc >= cap) return 0;
+    memcpy(out, a, na);
+    memcpy(out + na, b, nb);
+    memcpy(out + na + nb, c, nc + 1);
+    return 1;
+}
+static int mod_asset_exists(const char *dir, const char *base, const char *ext)
+{
+    char path[192];
+    if (snprintf(path, sizeof path, "%s%s%s", dir, base, ext) >= (int)sizeof path) return 0;
+    FILE *f = fopen(path, "rb");
+    if (!f) return 0;
+    fclose(f);
+    return 1;
+}
+/* Mods externos: mods/<categoria>/active/<id>/songs.txt + WAV/CHR/cenas no mesmo diretorio. */
+static void load_folder_mods(void)
+{
+    void *root = opendir("game:\\mods");
+    struct dirent *category;
+    int categories_seen = 0, manifests_seen = 0, songs_loaded = 0;
+    if (!root) {
+        xsdk_log_write("mods: pasta game:\\mods indisponivel; nenhum mod externo carregado");
+        return;
+    }
+    while ((category = readdir(root)) != NULL && assets.count < 64) {
+        char category_path[64], active_path[80];
+        if (!safe_mod_component(category->d_name)) continue;
+        categories_seen++;
+        if (!mod_path_join(category_path, sizeof category_path, "game:\\mods\\", category->d_name, "") ||
+            !mod_path_join(active_path, sizeof active_path, category_path, "\\active", "")) continue;
+        /* Nao dependa de dirent.d_type: alguns filesystems do console retornam DT_UNKNOWN. */
+        void *category_dir = opendir(category_path);
+        if (!category_dir) continue;
+        closedir(category_dir);
+        void *active = opendir(active_path);
+        struct dirent *mod;
+        if (!active) continue;
+        while ((mod = readdir(active)) != NULL && assets.count < 64) {
+            char mod_path[128], manifest[144], line[160];
+            FILE *f;
+            if (!safe_mod_component(mod->d_name)) continue;
+            if (!mod_path_join(mod_path, sizeof mod_path, active_path, "\\", mod->d_name)) continue;
+            void *mod_dir = opendir(mod_path);
+            if (!mod_dir) continue;
+            closedir(mod_dir);
+            size_t mod_len = strlen(mod_path);
+            if (mod_len + 1 >= sizeof mod_path) continue;
+            mod_path[mod_len] = '\\';
+            mod_path[mod_len + 1] = 0;
+            if (!mod_path_join(manifest, sizeof manifest, mod_path, "", "songs.txt")) continue;
+            f = fopen(manifest, "rb");
+            if (!f) continue;
+            manifests_seen++;
+            while (assets.count < 64 && fgets(line, sizeof line, f)) {
+                Song candidate = {0};
+                char world_file[17] = {0};
+                int fields = parse_song_line(line, candidate.name, candidate.audio, &candidate.scene, candidate.chart, world_file);
+                if (!fields || candidate.scene < -1 || candidate.scene > 999 ||
+                    !safe_mod_component(candidate.audio)) continue;
+                if (fields == 5) snprintf(candidate.world_file, sizeof candidate.world_file, "%s", world_file);
+                if (!safe_mod_song_name(candidate.name) || !safe_mod_component(candidate.chart) ||
+                    (candidate.world_file[0] && !safe_world_filename(candidate.world_file))) continue;
+                int duplicate = 0;
+                for (int i = 0; i < assets.count; ++i)
+                    if (!strcmp(assets.songs[i].name, candidate.name)) { duplicate = 1; break; }
+                if (duplicate) continue;
+                snprintf(candidate.dir, sizeof candidate.dir, "%s", mod_path);
+                if (!mod_asset_exists(mod_path, candidate.audio, ".wav") ||
+                    !mod_asset_exists(mod_path, candidate.chart, ".chr")) {
+                    xsdk_log_write("mods: faixa %s ignorada; WAV ou CHR ausente", candidate.name);
+                    continue;
+                }
+                assets.songs[assets.count++] = candidate;
+                songs_loaded++;
+            }
+            fclose(f);
+        }
+        closedir(active);
+    }
+    closedir(root);
+    xsdk_log_write("mods: %d categorias, %d manifestos, %d musicas carregadas", categories_seen, manifests_seen, songs_loaded);
+}
+static void library_init(void) {
+    all_song_count = assets.count;
+    for (int i = 0; i < all_song_count; ++i) {
+        all_songs[i] = assets.songs[i];
+        snprintf(library_entries[i].name, sizeof library_entries[i].name, "%s", all_songs[i].name);
+        library_entries[i].hidden = 0;
+    }
+    library_load(library_entries, all_song_count, LIBRARY_FILE);
+    library_rebuild_assets();
+}
+static void library_restore_all(void) {
+    int previous[64];
+    for (int i = 0; i < all_song_count; ++i) {
+        previous[i] = library_entries[i].hidden;
+        library_entries[i].hidden = 0;
+    }
+    if (!library_save(library_entries, all_song_count, LIBRARY_FILE)) {
+        for (int i = 0; i < all_song_count; ++i) library_entries[i].hidden = previous[i];
+        xsdk_log_write("falha ao salvar restauracao da biblioteca");
+    } else {
+        menu_preview_index = -2;
+    }
+    library_rebuild_assets();
+}
+static void library_toggle_selected(void) {
+    if (library_selected < 0 || library_selected >= all_song_count) return;
+    library_toggle(library_entries, all_song_count, library_selected);
+    if (!library_save(library_entries, all_song_count, LIBRARY_FILE)) {
+        library_toggle(library_entries, all_song_count, library_selected);
+        xsdk_log_write("falha ao salvar alteracao da biblioteca");
+    } else {
+        menu_preview_index = -2;
+    }
+    library_rebuild_assets();
 }
 static void load_config(void)
 {
 	FILE *f = fopen(CONFIG, "rb");
 	Config c;
 	if (f && fscanf(f, "%d %d %d", &c.gfx, &c.opt, &c.offset) == 3 && c.gfx >= 0 && c.gfx < 3 && c.opt >= 0 && c.opt < 4
-		&& c.offset >= -100 && c.offset <= 100) cfg = c;
+		&& c.offset >= -100 && c.offset <= 100) {
+		cfg.gfx = c.gfx; cfg.opt = c.opt; cfg.offset = c.offset;
+		int player_only;
+		if (fscanf(f, "%d", &player_only) == 1 && (player_only == 0 || player_only == 1)) cfg.player_only = player_only;
+	}
 	if (f) fclose(f);
 }
 static void save_config(void)
 {
 	FILE *f = fopen(CONFIG, "wb");
 	if (!f) { xsdk_log_write("sem permissao para gravar config"); return; }
-	fprintf(f, "%d %d %d\n", cfg.gfx, cfg.opt, cfg.offset);
+	fprintf(f, "%d %d %d %d\n", cfg.gfx, cfg.opt, cfg.offset, cfg.player_only);
 	fclose(f);
 }
 static int show(void)
@@ -82,9 +279,73 @@ static unsigned pad(void)
 	return XamInputGetState(0, 0, &in) == ERROR_SUCCESS ? in.gamepad.buttons : 0;
 }
 
+/* Efeitos curtos de interface: onda quadrada sintetizada, sem arquivo externo. */
+static void ui_tone(unsigned frequency, unsigned milliseconds)
+{
+	if (!frequency || !milliseconds || !NT_SUCCESS(xsdk_audio_open(2))) return;
+	const unsigned total = XSDK_AUDIO_RATE_HZ * milliseconds / 1000;
+	unsigned done = 0, queued = 0;
+	while (done < total) {
+		float *out;
+		if (!NT_SUCCESS(xsdk_audio_next_frame(100, &out))) break;
+		for (unsigned i = 0; i < XSDK_AUDIO_FRAME_SAMPLES; i++) {
+			const unsigned t = done + i;
+			float sample = 0.0f;
+			if (t < total) {
+				const unsigned period = XSDK_AUDIO_RATE_HZ / frequency;
+				const float envelope = t < 160 ? (float)t / 160.0f :
+					(total - t < 320 ? (float)(total - t) / 320.0f : 1.0f);
+				sample = ((t % period) < period / 2 ? 0.105f : -0.105f) * envelope;
+			}
+			out[XSDK_AUDIO_FRONT_LEFT * XSDK_AUDIO_FRAME_SAMPLES + i] = sample;
+			out[XSDK_AUDIO_FRONT_RIGHT * XSDK_AUDIO_FRAME_SAMPLES + i] = sample;
+			out[XSDK_AUDIO_CENTER * XSDK_AUDIO_FRAME_SAMPLES + i] = 0.0f;
+			out[XSDK_AUDIO_LOW_FREQUENCY * XSDK_AUDIO_FRAME_SAMPLES + i] = 0.0f;
+			out[XSDK_AUDIO_BACK_LEFT * XSDK_AUDIO_FRAME_SAMPLES + i] = 0.0f;
+			out[XSDK_AUDIO_BACK_RIGHT * XSDK_AUDIO_FRAME_SAMPLES + i] = 0.0f;
+		}
+		done += XSDK_AUDIO_FRAME_SAMPLES;
+		xsdk_audio_queue_frame();
+		queued++;
+	}
+	/* Aguarda os quadros do efeito serem consumidos antes de fechar o driver. */
+	for (unsigned wait = 0; wait < 30; wait++) {
+		XsdkAudioStats stats;
+		xsdk_audio_stats(&stats);
+		if (stats.played >= queued) break;
+		xsdk_thread_sleep(5);
+	}
+	xsdk_audio_close();
+}
+static void ui_move_sound(void) { ui_tone(660, 42); }
+static void ui_confirm_sound(void) { ui_tone(880, 55); }
+
+static void refresh_menu_preview(int mode, int selected)
+{
+    if (menu_preview_mode == mode && menu_preview_index == selected) return;
+    // So le a previa do disco quando a escolha para: passar rapido pelos cartoes nao trava.
+    static int wanted_mode = -1, wanted = -1, still;
+    if (wanted_mode != mode || wanted != selected) {
+        wanted_mode = mode; wanted = selected; still = 0;
+        free_scene(&menu_preview_scene);
+        menu_preview_mode = -1;
+    }
+    if (++still < 8) return;
+    menu_preview_mode = mode;
+    menu_preview_index = selected;
+    free_scene(&menu_preview_scene);
+    if (mode || selected < 0 || selected >= assets.count) return;
+    const Song *song = &assets.songs[selected];
+    if (song->scene >= 0) {
+        const char *dir = song->dir[0] ? song->dir : DATA_DIR;
+        if (!load_scene_preview(&menu_preview_scene, dir, song->scene))
+            xsdk_log_write("menu: previa de cenario indisponivel para %s", song->name);
+    }
+}
+
 static int training;
 static int records[64];
-#define RECORDS "game:\\recordes.txt"
+#define RECORDS "hdd:\\gabs_horror_recordes.txt"
 static void load_records(void)
 {
 	FILE *f = fopen(RECORDS, "rb");
@@ -93,16 +354,16 @@ static void load_records(void)
 	int score;
 	while (fgets(line, sizeof line, f))
 		if (sscanf(line, "%47[^|]|%d", name, &score) == 2)
-			for (int i = 0; i < assets.count; i++)
-				if (!strcmp(name, assets.songs[i].name)) records[i] = score;
+			for (int i = 0; i < all_song_count; i++)
+				if (!strcmp(name, all_songs[i].name)) records[i] = score;
 	fclose(f);
 }
 static void save_records(void)
 {
 	FILE *f = fopen(RECORDS, "wb");
 	if (!f) { xsdk_log_write("sem permissao para gravar recordes"); return; }
-	for (int i = 0; i < assets.count; i++)
-		if (records[i]) fprintf(f, "%s|%d\n", assets.songs[i].name, records[i]);
+	for (int i = 0; i < all_song_count; i++)
+		if (records[i]) fprintf(f, "%s|%d\n", all_songs[i].name, records[i]);
 	fclose(f);
 }
 
@@ -110,56 +371,102 @@ static const char RESTART[] = "";
 
 static const char *play(const Song *s)
 {
-	char path[128];
+	char path[192];
+	const char *song_dir = s->dir[0] ? s->dir : DATA_DIR;
 	int count = 0;
-	snprintf(path, sizeof path, DIR "%s.chr", s->name);
+	snprintf(path, sizeof path, "%s%s.chr", song_dir, s->chart[0] ? s->chart : s->name);
 	Note *n = load_chart(path, &count);
-	snprintf(path, sizeof path, DIR "%s.wav", s->audio);
+	snprintf(path, sizeof path, "%s%s.wav", song_dir, s->audio);
 	if (!n || !adpcm_open(&song, path)) { free(n); return "Falha ao carregar musica"; }
 	const char *result = "Musica interrompida";
 	Play p;
-	play_init(&p);
-	p.termination = !strncmp(s->name, "termination", 11);
-	draw_menu(canvas, &assets, 0, (int)(s - assets.songs), &cfg, 0, "", "Carregando...");
+	play_init_song(&p, play_name_contains(s->name, "termination"));
+	// Calcula uma vez a maior duracao de hold para limitar os scans ao trecho ativo.
+	for (int i = 0; i < count; i++)
+		if (n[i].len > p.max_hold_ms) p.max_hold_ms = n[i].len;
+	draw_loading(canvas, &assets, s->name);
 	show();
-	if (!load_scene(&scene, DIR, s->scene)) xsdk_log_write("sem cena para %s", s->name);
+	if (s->scene >= 0) {
+		if (!load_scene(&scene, song_dir, s->scene))
+			xsdk_log_write("sem cena para %s", s->name);
+	} else {
+		/* Faixas de mods sem stage usam o palco padrao, sem falso erro de arquivo. */
+		free_scene(&scene);
+	}
+	WorldRuntime world = { 0 };
+	int world_loaded = 0;
+	if (s->world_file[0]) {
+		if (!world_ready || !world_load(&world, song_dir, s->world_file, cfg.gfx, cfg.opt)) {
+			result = "Falha ao carregar o cenario 3D da musica";
+			goto close_file;
+		}
+		world_loaded = 1;
+	}
+	/* ataques de serra: so quando a musica tem arquivo .atk (Termination) */
+	qt_on = 0;
+	snprintf(path, sizeof path, "%s%s.atk", song_dir, s->chart[0] ? s->chart : s->name);
+	if (qt_load_events(&qt, path)) {
+		int ok = qt_art_load(&qt_art, DATA_DIR);
+		for (int i = 0; ok && i < QT_SOUNDS; i++) {
+			snprintf(path, sizeof path, DATA_DIR "qt%d.pcm", i);
+			ok = qt_load_sound(&qt.sound[i], path);
+		}
+		if (ok) { qt_on = 1; p.termination = 1; }
+		else { qt_free(&qt); result = "Arquivos do ataque de serra ausentes"; goto close_file; }
+	}
 	pthread_t thread;
 	int finished = 0;
 	stop = paused = ended = 0;
+	audio_queued = 0;
 	// contagem regressiva antes da musica
 	fx_reset();
 	fx_opt = cfg.opt;
 	static const char *const count_text[4] = { "3", "2", "1", "VAI!" };
 	for (int k = 0; k < 4; k++) {
-		draw_play(canvas, &assets, n, count, &p, 0, 0, count_text[k], &scene);
-		if (!show()) break;
+		if (world_loaded) {
+			draw_play_overlay(canvas, &assets, n, count, &p, 0, 0, count_text[k], &scene, cfg.player_only);
+			uint32_t address;
+			if (!NT_SUCCESS(xsdk_present_begin(&address, 5000))) break;
+			const int presented = world_composite_present(&world, canvas, address);
+			xsdk_present_end();
+			if (!presented) break;
+		} else {
+			draw_play(canvas, &assets, n, count, &p, 0, 0, count_text[k], &scene, cfg.player_only);
+			if (!show()) break;
+		}
 		xsdk_thread_sleep(600);
 	}
 	if (!NT_SUCCESS(xsdk_audio_open(XSDK_AUDIO_FRAMES_AHEAD_MAX))) { result = "Falha no audio"; goto close_file; }
 	if (pthread_create(&thread, 0, feed, 0)) { result = "Falha na thread"; goto close_audio; }
-	int choice = 0;
+	pthread_t input_thread;
+	tap_head = tap_tail = 0;
+	tap_stop = 0;
+	const int input_ok = !pthread_create(&input_thread, 0, read_taps, 0);
+	int frames = 0;
+	int choice = 0, stalled = 0;
 	unsigned old = pad();
 	XsdkAudioStats stats;
 	const char *rating = "";
-	const int began = clock_ms();
-	int silent_mode = 0;
 	int rating_until = 0, last = 0;
 	for (;;) {
 		xsdk_audio_stats(&stats);
 		// quadros tocados de 256 amostras a 48 kHz = 16/3 ms cada
-		// se o driver nao consumir audio, as notas andam pelo relogio em vez de travar
-		if (!stats.played && clock_ms() - began > 1500) {
-			if (!silent_mode) xsdk_log_write("audio parado: usando relogio");
-			silent_mode = 1;
-		}
-		const int now = (silent_mode ? clock_ms() - began - 1500 : (int)((uint64_t)stats.played * 16 / 3)) - cfg.offset;
-		const unsigned b = pad(), hit = b & ~old;
+		const int now = (int)((uint64_t)stats.played * 16 / 3) - cfg.offset;
+		INPUT_STATE camera_input = { 0 };
+		XamInputGetState(0, 0, &camera_input);
+		const unsigned b = camera_input.gamepad.buttons, hit = b & ~old;
 		old = b;
 		if (hit & INPUT_GAMEPAD_BACK) break;
 		if (hit & INPUT_GAMEPAD_START) { paused = !paused; choice = 0; }
+		// No original, Space inicia a esquiva somente em Termination; R3 e a adaptacao para o controle Xbox.
+		if (!paused && p.termination && (hit & (INPUT_GAMEPAD_LEFT_SHOULDER | INPUT_GAMEPAD_RIGHT_SHOULDER | INPUT_GAMEPAD_RIGHT_THUMB)) && dodge_start(&p, now)) {
+			++dodge_sounds;
+			rating = "ESQUIVA";
+			rating_until = now + 400;
+		}
 		else if (paused) {
-			if (hit & INPUT_GAMEPAD_DPAD_UP) choice = (choice + 2) % 3;
-			if (hit & INPUT_GAMEPAD_DPAD_DOWN) choice = (choice + 1) % 3;
+			if (hit & INPUT_GAMEPAD_DPAD_UP) { choice = (choice + 2) % 3; ui_move_sound(); }
+			if (hit & INPUT_GAMEPAD_DPAD_DOWN) { choice = (choice + 1) % 3; ui_move_sound(); }
 			if (hit & INPUT_GAMEPAD_A) {
 				if (choice == 1) { result = RESTART; break; }
 				if (choice == 2) break;
@@ -168,45 +475,86 @@ static const char *play(const Song *s)
 			}
 		}
 		// esquerda, baixo, cima, direita: direcional ou X, A, Y, B
-		const unsigned mask[4] = { INPUT_GAMEPAD_DPAD_LEFT | INPUT_GAMEPAD_X, INPUT_GAMEPAD_DPAD_DOWN | INPUT_GAMEPAD_A,
-			INPUT_GAMEPAD_DPAD_UP | INPUT_GAMEPAD_Y, INPUT_GAMEPAD_DPAD_RIGHT | INPUT_GAMEPAD_B };
 		unsigned held = 0;
-		for (int l = 0; l < 4; l++) {
-			if (b & mask[l]) held |= 1u << l;
-			if (!paused && hit & mask[l]) {
-				const char *r = press(&p, n, count, l, now);
-				if (r) { rating = r; rating_until = now + 400; if (*r != 'E' || r[1] != 'V') fx_hit(l, now, *r == 'P'); sing(&scene, 2, l, now, 0); }
-			}
+		for (int l = 0; l < 4; l++)
+			if (b & lane_mask[l]) held |= 1u << l;
+		++frames;
+		// toques guardados pela linha do controle (sem ela, usa a leitura do quadro)
+		for (int l = 0; !input_ok && !paused && l < 4; l++)
+			if ((hit & lane_mask[l]) && tap_head - tap_tail < 64) { taps[tap_head % 64].lane = l; taps[tap_head++ % 64].time = now; }
+		while (tap_tail != tap_head) {
+			__sync_synchronize();
+			const int l = taps[tap_tail % 64].lane, when = taps[tap_tail % 64].time;
+			tap_tail++;
+			if (paused) continue;
+			const char *r = press(&p, n, count, l, when);
+			if (r) { rating = r; rating_until = now + 400; if (*r != 'E' || r[1] != 'V') fx_hit(l, now, *r == 'P'); if (p.last_note_kind != NOTE_NO_ANIM) sing(&scene, 2, l, now, 0); }
 		}
 		if (!paused) {
 			hold(&p, n, count, held, now, now - last);
 			last = now;
 			expire(&p, n, count, now);
-			for (int i = 0; i < count && (int)n[i].t <= now; i++)
-				if (!n[i].player && !n[i].done) {
-					n[i].done = 1;
-					sing(&scene, 1, n[i].lane, now, n[i].len);
+			while (p.opponent_cursor < count && (int)n[p.opponent_cursor].t <= now) {
+				Note *note = &n[p.opponent_cursor++];
+				if (note->kind == NOTE_GF_SING)
+					sing(&scene, 0, note->lane, now, note->len);
+				if (!note->player && !note->done) {
+					note->done = 1;
+					sing(&scene, 1, note->lane, now, note->len);
 				}
+			}
+			} else {
+			last = now; /* nao acumula hold enquanto o audio esta pausado */
 		}
-		draw_play(canvas, &assets, n, count, &p, now, held, !paused && now < rating_until ? rating : "", &scene);
+		if (world_loaded && !paused) {
+			/* Analógicos e gatilhos controlam a câmera; botões ficam fora para não roubar notas. */
+			camera_input.gamepad.buttons = 0;
+			world_runtime_update(&world, &camera_input);
+		}
+		if (world_loaded)
+			draw_play_overlay(canvas, &assets, n, count, &p, now, held, !paused && now < rating_until ? rating : "", &scene, cfg.player_only);
+		else
+			draw_play(canvas, &assets, n, count, &p, now, held, !paused && now < rating_until ? rating : "", &scene, cfg.player_only);
+		if (qt_on) {
+			if (!paused) qt_update(&qt, &p, now);
+			qt_draw(canvas, &assets, &qt, &qt_art, now);
+		}
 		if (paused) {
 			static const char *const options[3] = { "CONTINUAR", "REINICIAR", "SAIR DA MUSICA" };
 			draw_box(canvas, &assets, "PAUSA", options, 3, choice, 220);
 		}
-		if (!show()) break;
+		if (world_loaded) {
+			uint32_t address;
+			if (!NT_SUCCESS(xsdk_present_begin(&address, 5000))) break;
+			const int presented = world_composite_present(&world, canvas, address);
+			xsdk_present_end();
+			if (!presented) break;
+		} else if (!show()) break;
 		if (training && p.health < 0.05f) p.health = 0.05f;
-		const int won = ended || now > (int)n[count - 1].t + n[count - 1].len + 3000;
+		if (!paused && stats.played == 0 && ++stalled > 120) rating = "AUDIO PARADO", rating_until = now + 400;
+		const int won = audio_queue_drained(ended, (unsigned)stats.played, audio_queued) || now > (int)n[count - 1].t + n[count - 1].len + 3000;
 		if (p.health <= 0 || won) { finished = won && p.health > 0 ? 2 : 1; break; }
 	}
 	stop = 1;
 	pthread_join(thread, 0);
+	tap_stop = 1;
+	if (input_ok) pthread_join(input_thread, 0);
+	xsdk_log_write("desempenho %s: %d quadros em %d ms", s->name, frames, audio_ms());
+	/* diagnostico em gabs.log para "notas nao aparecem": relogio de audio x chart */
+	xsdk_audio_stats(&stats);
+	xsdk_log_write("musica %s: %d notas, primeira em %u ms, %u quadros tocados, %u na fila, %u silenciosos",
+		s->name, count, (unsigned)n[0].t, (unsigned)stats.played, audio_queued, (unsigned)stats.silent);
 close_audio:
 	xsdk_audio_close();
 close_file:
+	qt_on = 0;
+	qt_free(&qt);
+	qt_art_free(&qt_art);
+	if (world_loaded) world_free(&world);
 	fclose(song.f);
 	free(n);
 	if (finished) {
-		const int i = (int)(s - assets.songs), record = !training && finished == 2 && p.score > records[i];
+		const int i = library_original_index(s), record = !training && finished == 2 && p.score > records[i];
 		if (record) { records[i] = p.score; save_records(); }
 		draw_results(canvas, &assets, s->name, &p, finished == 2, record, training);
 		unsigned old_b = pad();
@@ -248,12 +596,13 @@ static int fail(const char *what, uint32_t status)
 int main(void)
 {
 	xsdk_log_write("inicio");
-	if (!load_assets(&assets, DIR)) {
+	if (!load_assets(&assets, DATA_DIR)) {
 		static char why[96];
 		snprintf(why, sizeof why, "Arquivo faltando ou cortado: data\\%s", load_missing);
 		return fail(why, 0);
 	}
-	xsdk_log_write("recursos ok: %d musicas, %d cenas 3D", assets.count, assets.nworlds);
+	load_folder_mods();
+	xsdk_log_write("recursos ok: %d musicas (incluindo mods), %d cenas 3D", assets.count, assets.nworlds);
 	uint32_t width = 0, height = 0;
 	NTSTATUS status = xsdk_gpu_open();
 	if (!NT_SUCCESS(status)) return fail("Falha ao abrir a GPU", status);
@@ -264,50 +613,106 @@ int main(void)
 	if (width != W || height != H) return fail("Resolucao de video inesperada", width << 16 | height);
 	status = xsdk_texture_init(&frame, XSDK_FORMAT_A8R8G8B8, W, H, 1, true);
 	if (!NT_SUCCESS(status)) return fail("Falha na textura da tela", status);
-	if (!world_init()) xsdk_log_write("FAIL: shaders 3D");
+	world_ready = world_init();
+	if (!world_ready) xsdk_log_write("FAIL: shaders 3D; modo 3D desativado para evitar acesso a shaders invalidos");
 	int sel[2] = { 0 }, mode = 0, held_frames = 0;
+	int title_sel = 0, title_page = 0, library_page = 0;
 	unsigned ticks = 0;
 	load_config();
+	library_init();
 	load_records();
 	unsigned old = 0;
 	const char *message = 0;
+title_menu:
+	// Menu principal animado; selecao e confirmacao no controle Xbox.
+	for (;;) {
+		const unsigned b = pad(), hit = b & ~old;
+		old = b;
+		if (title_page) {
+			/* B/START/BACK voltam; na tela de opcoes os controles alteram a configuracao */
+			if (hit & (INPUT_GAMEPAD_B | INPUT_GAMEPAD_START | INPUT_GAMEPAD_BACK)) title_page = 0;
+			else if (title_page == 1) {
+				const Config before = cfg;
+				if (hit & INPUT_GAMEPAD_X) cfg.gfx = (cfg.gfx + 1) % 3;
+				if (hit & INPUT_GAMEPAD_DPAD_LEFT) cfg.opt = (cfg.opt + 3) % 4;
+				if (hit & INPUT_GAMEPAD_DPAD_RIGHT) cfg.opt = (cfg.opt + 1) % 4;
+				if (hit & INPUT_GAMEPAD_Y) { cfg.player_only ^= 1; ui_confirm_sound(); }
+				if (memcmp(&before, &cfg, sizeof cfg)) save_config();
+			}
+		} else {
+			if (hit & (INPUT_GAMEPAD_DPAD_UP | INPUT_GAMEPAD_DPAD_LEFT)) { title_sel = (title_sel + 3) % 4; ui_move_sound(); }
+			if (hit & (INPUT_GAMEPAD_DPAD_DOWN | INPUT_GAMEPAD_DPAD_RIGHT)) { title_sel = (title_sel + 1) % 4; ui_move_sound(); }
+			if (hit & (INPUT_GAMEPAD_BACK | INPUT_GAMEPAD_B)) goto shutdown;
+			if (hit & INPUT_GAMEPAD_A) {
+				ui_confirm_sound();
+				if (title_sel == 0) break;
+				if (title_sel == 1) title_page = 1;
+				if (title_sel == 2) title_page = 2;
+				if (title_sel == 3) goto shutdown;
+			}
+		}
+		draw_title_menu(canvas, &assets, (int)(++ticks * 33), title_sel, title_page, &cfg);
+		if (!show()) goto shutdown;
+	}
 	for (;;) {
 		const unsigned b = pad();
 		unsigned hit = b & ~old;
 		old = b;
+        if (library_page) {
+            if (hit & INPUT_GAMEPAD_B) { library_page = 0; if (sel[0] >= assets.count) sel[0] = assets.count > 0 ? assets.count - 1 : 0; }
+            if (all_song_count > 0 && (hit & INPUT_GAMEPAD_DPAD_UP)) library_selected = (library_selected + all_song_count - 1) % all_song_count;
+            if (all_song_count > 0 && (hit & INPUT_GAMEPAD_DPAD_DOWN)) library_selected = (library_selected + 1) % all_song_count;
+            if (hit & INPUT_GAMEPAD_X) { library_toggle_selected(); ui_confirm_sound(); }
+            if (hit & INPUT_GAMEPAD_Y) { library_restore_all(); ui_confirm_sound(); }
+            draw_library_menu(canvas, &assets, library_entries, all_song_count, library_selected, (int)(++ticks * 33));
+            if (!show()) break;
+            continue;
+        }
+        if (hit & INPUT_GAMEPAD_B) { library_page = 1; library_selected = 0; message = 0; continue; }
 		// direcional segurado continua andando
-		held_frames = b & (INPUT_GAMEPAD_DPAD_UP | INPUT_GAMEPAD_DPAD_DOWN) ? held_frames + 1 : 0;
-		if (held_frames > 14 && held_frames % 3 == 0) hit |= b & (INPUT_GAMEPAD_DPAD_UP | INPUT_GAMEPAD_DPAD_DOWN);
+		const unsigned nav_mask = INPUT_GAMEPAD_DPAD_UP | INPUT_GAMEPAD_DPAD_DOWN |
+			INPUT_GAMEPAD_DPAD_LEFT | INPUT_GAMEPAD_DPAD_RIGHT;
+		held_frames = b & nav_mask ? held_frames + 1 : 0;
+		if (held_frames > 14 && held_frames % 3 == 0) hit |= b & nav_mask;
 		const int count = mode ? assets.nworlds : assets.count;
-		if (hit & INPUT_GAMEPAD_BACK) break;
+		if (hit & INPUT_GAMEPAD_BACK) { title_page = 0; goto title_menu; }
+		if (hit & INPUT_GAMEPAD_Y) {
+			if (!world_ready) message = "3D indisponivel: falha ao iniciar shaders";
+			else if (!assets.nworlds) message = "Nenhum cenario 3D catalogado: verifique data\\worlds.txt";
+			else { mode ^= 1; message = 0; continue; }
+		}
 		const Config before = cfg;
 		if (hit & INPUT_GAMEPAD_X) cfg.gfx = (cfg.gfx + 1) % 3;
-		if (hit & INPUT_GAMEPAD_DPAD_LEFT) cfg.opt = (cfg.opt + 3) % 4;
-		if (hit & INPUT_GAMEPAD_DPAD_RIGHT) cfg.opt = (cfg.opt + 1) % 4;
+		if (count > 0 && (hit & INPUT_GAMEPAD_DPAD_LEFT)) sel[mode] = (sel[mode] + count - 1) % count;
+		if (count > 0 && (hit & INPUT_GAMEPAD_DPAD_RIGHT)) sel[mode] = (sel[mode] + 1) % count;
 		if (hit & INPUT_GAMEPAD_RIGHT_THUMB) cfg.offset = cfg.offset >= 100 ? -100 : cfg.offset + 10;
 		if (memcmp(&before, &cfg, sizeof cfg)) save_config();
 		if (hit & INPUT_GAMEPAD_START) training ^= 1;
-		if (hit & INPUT_GAMEPAD_LEFT_SHOULDER) sel[mode] = sel[mode] >= 12 ? sel[mode] - 12 : 0;
-		if (hit & INPUT_GAMEPAD_RIGHT_SHOULDER) sel[mode] = sel[mode] + 12 < count ? sel[mode] + 12 : count - 1;
-		if (hit & INPUT_GAMEPAD_DPAD_UP) sel[mode] = (sel[mode] + count - 1) % count;
-		if (hit & INPUT_GAMEPAD_DPAD_DOWN) sel[mode] = (sel[mode] + 1) % count;
-		if (hit & INPUT_GAMEPAD_A) {
+		if (count > 0 && (hit & INPUT_GAMEPAD_LEFT_SHOULDER)) sel[mode] = sel[mode] >= 12 ? sel[mode] - 12 : 0;
+		if (count > 0 && (hit & INPUT_GAMEPAD_RIGHT_SHOULDER)) sel[mode] = sel[mode] + 12 < count ? sel[mode] + 12 : count - 1;
+		if (count > 0 && (hit & INPUT_GAMEPAD_DPAD_UP)) sel[mode] = (sel[mode] + count - 1) % count;
+		if (count > 0 && (hit & INPUT_GAMEPAD_DPAD_DOWN)) sel[mode] = (sel[mode] + 1) % count;
+		if (count > 0 && (hit & INPUT_GAMEPAD_A)) {
 			if (mode) {
-				draw_menu(canvas, &assets, mode, sel[mode], &cfg, 0, "", "Carregando...");
+				draw_loading(canvas, &assets, assets.worlds[sel[mode]].name);
 				show();
-				message = explore(DIR, assets.worlds[sel[mode]].file, cfg.gfx, cfg.opt);
+				message = explore(DATA_DIR, assets.worlds[sel[mode]].file, cfg.gfx, cfg.opt);
 			} else {
 				do message = play(&assets.songs[sel[mode]]); while (message == RESTART);
 			}
 			old = pad();
 		}
+		refresh_menu_preview(mode, sel[mode]);
 		char info[40] = "LB/RB: pagina";
-		if (!mode) snprintf(info, sizeof info, "RECORDE:%d %s", records[sel[0]], training ? "[TREINO]" : "START:treino");
-		draw_menu(canvas, &assets, mode, sel[mode], &cfg, (int)(++ticks * 33), info, message ? message
-			: mode ? "A:abrir Y:musicas BACK:sair" : "A:jogar  BACK:sair");
+		if (!mode) { int ri = assets.count > 0 ? library_original_index(&assets.songs[sel[0]]) : 0; snprintf(info, sizeof info, "RECORDE:%d %s", records[ri], training ? "[TREINO]" : "START:treino"); }
+		draw_selection_menu(canvas, &assets, mode, sel[mode], &cfg, (int)(++ticks * 33), info, message ? message
+			: mode ? "A:abrir Y:musicas BACK:menu" : "A:jogar Y:3D B:gerenciar BACK:menu", &menu_preview_scene);
 		if (!show()) break;
 	}
+shutdown:
+	free_scene(&menu_preview_scene);
 	xsdk_present_close();
+	if (world_ready) world_shutdown();
 	xsdk_gpu_close();
 	return 0;
 }

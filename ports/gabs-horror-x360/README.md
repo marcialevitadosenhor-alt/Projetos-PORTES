@@ -2,6 +2,20 @@
 
 Original: GDevelop (JavaScript, PixiJS/Three.js) em Electron. Nao ha codigo nativo para recompilar: o runtime precisa ser reescrito.
 
+## Manifestos de musicas e fases 3D
+- O quinto campo opcional de cada linha de `songs.txt` associa explicitamente a musica a um arquivo SCN1, por exemplo `Nome|audio|0|chart|w12.scn`. Os formatos antigos de tres e quatro campos continuam aceitos.
+- O campo de fase e o catalogo `worlds.txt` aceitam apenas nomes simples terminados em `.scn`, com letras, numeros, hifen e sublinhado no nome (ate 15 caracteres no total); caminhos, barras e sequencias de diretorio sao rejeitados antes de abrir arquivos.
+- A associacao e apenas metadado neste momento: a fase 3D ainda nao esta composta com a partida musical.
+
+## Destaque visual dos mods Friday Night Funkin'
+- As músicas importadas são identificadas pelo áudio `fnf-` e recebem selo FNF, faixa de seleção roxo/magenta e texto em rosa com sombra reforçada para diferenciar a tipografia das músicas originais.
+- As músicas continuam na mesma lista de seleção; não altera charts, áudio nem ordem.
+
+## Modo de notas — somente jogador
+- Em OPCOES, Y alterna entre o layout normal e somente jogador.
+- No modo solo, as notas e receptores do oponente ficam ocultos e as quatro colunas do jogador ficam centralizadas. O processamento interno do chart continua ativo.
+- A preferencia fica salva em `game:\\config.txt`; configuracoes antigas continuam compativeis.
+
 ## Mega Update 2.0
 - Notas coloridas com brilho, explosao no acerto, notas longas com borda, especiais animadas, aviso de erro.
 - Menu: X graficos (ALTO/ULTRA/EXTREMO), esquerda/direita otimizacao (4 niveis), R3 atraso do audio. Salvo em config.txt.
@@ -13,18 +27,53 @@ Original: GDevelop (JavaScript, PixiJS/Three.js) em Electron. Nao ha codigo nati
 - Danos (multiplicador de perda 1): Suicide 2,75%, Muddle 3,5% e -10 pontos, Hurt 15% (2,4% em Termination). Majin e nota normal.
 - Teste: `cc src/rules_test.c -o /tmp/rules && /tmp/rules`; robo (`src/host_test.c`) completou os 32 charts.
 
-## 26/12/2026
-- Menu Pennywise (assets/menu_bg.jpg) animado: olho, balao, falha de TV. Video antigo do menu fora do build.
-- 11 musicas do mod VS Fanon Chara (tools/convert_chara.py); notas empilhadas removidas. Sem personagens nem eventos do mod.
-- Textos e modo 3D fora do menu. Leitura de audio com buffer; relogio reserva se o driver de audio nao consumir.
-- Relato do testador (notas/audio nao tocam): causa NAO confirmada; testar e enviar gabs.log.
+## Revisao adicional (24/12/2026)
+- O carregador CHR valida faixa, tipo, jogador e ordem temporal das notas; arquivos corrompidos ou fora de ordem sao rejeitados em vez de alimentar busca binaria com dados invalidos.
+- O conversor de cenas resolve texturas de atlas por caminho normalizado e, como fallback, por nome do arquivo. Se uma textura do atlas realmente faltar, a conversao informa o nome em vez de omitir silenciosamente o personagem.
+- O conversor 3D resolve modelos e texturas de cubos por caminhos normalizados e nome de arquivo, e fecha imagens GLB apos copiar os pixels para evitar acumulo de descritores em cenas com centenas de texturas.
+
+## Revisao de fidelidade e desempenho (24/12/2026)
+- O processamento do chart usa busca binaria para localizar notas na janela ativa; misses e notas do oponente avancam por cursores, evitando revarrer milhares de notas antigas a cada quadro.
+- A renderizacao de notas tambem comeca na janela temporal visivel, em vez de percorrer o historico inteiro da musica.
+- O conversor 3D exporta layouts compostos somente por cubos, que antes eram descartados por uma condicao que exigia Model3D.
+- Cenas 3D grandes preservam amostras de animacao (ate 6 quadros baked em vez de congelar tudo em uma pose).
+- O leitor glTF aceita accessors sparse e accessors sem bufferView, usados por alguns modelos.
+- O conversor 2D procura texturas ignorando diferencas de caixa e separadores, com cache do indice de arquivos para nao penalizar a conversao.
+- Os testes de regras agora cobrem busca binaria, cursor de misses e notas longas.
+
+## Estado da ultima conversao (24/12/2026)
+- `luna_end`: parser encontrou 71 chamadas de criacao e deduplicou 63 instancias 3D unicas criadas por eventos JavaScript, incluindo-as na exportacao; auditoria da cena exportada: 64 objetos 3D, 167148 vertices visiveis e 97 malhas de colisao. A auditoria `worlds_audit.txt` agora contabiliza tambem essas instancias dinamicas.
+- `Banban`: 501 objetos 3D, 2532780 vertices visiveis e 731 malhas de colisao na conversao atual.
+- Compilacao GitHub Actions concluida e artefato `GabsHorror360` gerado. Sucesso de compilacao nao equivale a teste no Xbox 360.
+
+## Esquiva QT — base de temporizacao (24/12/2026)
+- `rhythm.h` representa os tempos originais em milissegundos: janela de 222 ms e recarga adicional de 102 ms; a janela usa o relogio da musica e a cobertura do impacto respeita `Due <= DodgeUntil`.
+- `rules_test.c` cobre inicio, limites exatos da janela, impacto dentro/fora e bloqueio durante a recarga.
+- O evento original confirma que a esquiva so pode ser acionada em `Termination`, com gameplay pronto, fora de Botplay, por Space ou `SpacePressed`. No porte, R3 foi adotado como equivalente de Space no controle Xbox; o indicador `ESQUIVA` aparece durante os 222 ms e respeita os 102 ms de recarga.
+- Ainda pendem a animacao original `hey`, o audio `qt_dodge01.ogg` e a conexao com a fila real de impactos (`Pending`/`ImpactCursor`), portanto a esquiva ainda nao evita dano real no jogo. O dreno continuo tambem segue pendente ate confirmar sua unidade e ponto de aplicacao no evento original.
+
+## Mod Friday Night Funkin' — Vs Fanon Chara V3
+- Unico mod mantido no escopo; Vs Sonic.EXE foi cancelado e nao deve entrar no pacote.
+- Fanon Chara: 13 charts / 28.192 notas convertidos; 12 passaram na simulacao. Musophobia impossible gera aviso por densidade/empilhamento (190 notas nao acertadas no teste de 16 ms).
+- 13 faixas OGG foram convertidas localmente para WAV IMA ADPCM estereo 48 kHz; Inst e Voices sao misturadas quando ambas existem (~135 MB no total).
+- O build aceita somente `GABS_FNF_CHARA_ZIP` para importar o mod; palco padrao ate converter os stages especificos.
+- Tipos nativos Hurt Note/Suicide/Muddle/Majin sao mapeados. GF Sing e preservado no chart e dispara a animacao da personagem GF. No Animation/No Anim Note e preservado e suprime a animacao de canto do jogador ao acertar a nota. Static, StaticAlt, NOTE_karma, NOTE_hate e mini knife seguem pendentes.
+- Personagens, sprites, stages, videos, shaders, cutscenes e Lua/HScript ainda pendentes. Nenhum teste fisico no Xbox 360 foi feito.
+- Detalhes: `MOD_IMPORT.md`.
 
 ## Onde parou / proximos passos
 - Testar no console a ultima release (nada foi testado em hardware ate agora).
-- Multiplicador de perda por dificuldade/evento (`LossMultiplier`, eventos `newLossMultiplier` no `code12.js`): o port usa sempre 1.
+- Termination: o evento normal de `code12.js` agora aplica `LossMultiplier=2.175` e ganho de vida `1.085`; as demais musicas mantem multiplicadores base 1. Ainda falta portar mudancas dinamicas de dificuldade/evento ao longo da musica.
 - Dreno de vida (`HealthDrain`), esquiva (`Dodge*`) e eventos de camera das musicas: nao portados.
 - Logica das cenas 3D (eventos, objetos em tempo de execucao, luzes, sprites 3D).
 - Efeitos visuais de Muddle: nao investigados.
+
+## Menu de terror — revisao atual (25/12/2026)
+- Tela inicial com identidade Gabs Horror 3D, titulo vermelho e subtitulo `SOBREVIVA AO PESADELO`; menu com JOGAR, OPCOES, CREDITOS e SAIR. O fundo de video, olhos iluminados, falhas CRT e scanlines dependem dos recursos visuais disponiveis no pacote.
+- Opcoes navegaveis no controle: JOGAR, OPCOES, CREDITOS e SAIR; paginas de opcoes e creditos; credito dedicado a Sr. Caos Coringa e CarlosDelop.
+- Sons sintetizados de navegacao (660 Hz) e confirmacao (880 Hz), com espera pela reproducao antes de fechar o audio.
+- O menu usa o video de fundo ja convertido em `data/menu.vid`; a fotografia enviada como referencia ainda nao foi incorporada.
+- O menu foi atualizado no commit `7e27b843` para remover a identidade Sonic.EXE. A compilacao e a validacao estrutural do pacote passaram no GitHub Actions (run 205); isso nao confirma teste fisico no Xbox 360.
 
 ## Estado
 - `main.c`: lista de 32 musicas, audio, notas, pontos, vida, pausa. **Ainda nao testado em console.**

@@ -10,10 +10,25 @@ FPS = 12
 DTYPE = {5120: "i1", 5121: "u1", 5122: "<i2", 5123: "<u2", 5125: "<u4", 5126: "<f4"}
 NCOMP = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4, "MAT4": 16}
 
+def norm_resource(name):
+    return str(name).replace("\\\\", "/").replace("\\", "/").lower()
+
 def resources():
     s = (src / "data.js").read_text(encoding="utf-8")
     d = json.JSONDecoder().raw_decode(s[s.index("{"):])[0]
-    return d, {r["name"]: r["file"] for r in d["resources"]["resources"]}
+    return d, {norm_resource(r["name"]): r["file"] for r in d["resources"]["resources"]}
+
+_resource_files = None
+
+def resource_path(res, name):
+    global _resource_files
+    raw = res.get(norm_resource(name), str(name).replace("\\\\", "/").replace("\\", "/"))
+    path = src / raw
+    if path.is_file():
+        return path
+    if _resource_files is None:
+        _resource_files = {p.name.lower(): p for p in src.rglob("*") if p.is_file()}
+    return _resource_files.get(pathlib.PurePosixPath(norm_resource(raw)).name)
 
 def qmat(q):
     x, y, z, w = q
@@ -44,16 +59,33 @@ class Glb:
 
     def acc(self, i):
         a = self.j["accessors"][i]
-        v = self.j["bufferViews"][a["bufferView"]]
         t = np.dtype(DTYPE[a["componentType"]])
         nc, count = NCOMP[a["type"]], a["count"]
-        off = v.get("byteOffset", 0) + a.get("byteOffset", 0)
-        stride = v.get("byteStride") or nc * t.itemsize
-        raw = np.frombuffer(self.buffers[v["buffer"]], np.uint8, (count - 1) * stride + nc * t.itemsize, off)
-        rows = np.lib.stride_tricks.as_strided(raw, (count, nc * t.itemsize), (stride, 1))
-        x = np.ascontiguousarray(rows).view(t).reshape(count, nc)
+        # Accessors sem bufferView e sparse sao validos no glTF: baseiam-se em zeros.
+        x = np.zeros((count, nc), dtype=t)
+        if "bufferView" in a:
+            v = self.j["bufferViews"][a["bufferView"]]
+            off = v.get("byteOffset", 0) + a.get("byteOffset", 0)
+            stride = v.get("byteStride") or nc * t.itemsize
+            raw = np.frombuffer(self.buffers[v["buffer"]], np.uint8,
+                                (count - 1) * stride + nc * t.itemsize, off)
+            rows = np.lib.stride_tricks.as_strided(raw, (count, nc * t.itemsize), (stride, 1))
+            x = np.ascontiguousarray(rows).view(t).reshape(count, nc)
+        if "sparse" in a:
+            sp = a["sparse"]
+            iv = self.j["bufferViews"][sp["indices"]["bufferView"]]
+            it = np.dtype(DTYPE[sp["indices"]["componentType"]])
+            io = iv.get("byteOffset", 0) + sp["indices"].get("byteOffset", 0)
+            ids = np.frombuffer(self.buffers[iv["buffer"]], dtype=it, count=sp["count"], offset=io).astype(np.int64)
+            vv = self.j["bufferViews"][sp["values"]["bufferView"]]
+            vo = vv.get("byteOffset", 0) + sp["values"].get("byteOffset", 0)
+            values = np.frombuffer(self.buffers[vv["buffer"]], dtype=t, count=sp["count"] * nc, offset=vo).reshape(sp["count"], nc)
+            x[ids] = values
         if a.get("normalized"):
-            x = np.maximum(x / np.iinfo(t).max, -1.0)
+            if np.issubdtype(t, np.signedinteger):
+                x = np.maximum(x.astype(float) / np.iinfo(t).max, -1.0)
+            else:
+                x = x.astype(float) / np.iinfo(t).max
         return x
 
     def image(self, tex):
@@ -63,8 +95,13 @@ class Glb:
         if "bufferView" in im:
             v = self.j["bufferViews"][im["bufferView"]]
             off = v.get("byteOffset", 0)
-            return i, Image.open(io.BytesIO(self.buffers[v["buffer"]][off:off + v["byteLength"]]))
-        return i, Image.open(self.path.parent / im["uri"])
+            source = io.BytesIO(self.buffers[v["buffer"]][off:off + v["byteLength"]])
+        else:
+            source = self.path.parent / im["uri"]
+        # Copia o pixel data e fecha o arquivo/BytesIO imediatamente; cenas grandes abrem centenas de texturas.
+        with Image.open(source) as image_file:
+            image = image_file.convert("RGBA").copy()
+        return i, image
 
     def pose(self, anim, time):
         """matriz de mundo de cada no no instante time da animacao."""
@@ -227,7 +264,13 @@ def rot(rx, ry, rz):
 
 def place_model(scene, glb, c, inst, maxf):
     parts, fps = glb.parts(maxf)
-    if not parts: return
+    if not parts:
+        print("  MODELO SEM MALHA:", glb.path.name,
+              "nodes=", len(glb.j.get("nodes", [])),
+              "meshes=", len(glb.j.get("meshes", [])),
+              "scene_nodes=", glb.j.get("scenes", [{}])[glb.j.get("scene", 0)].get("nodes", []),
+              "animations=", len(glb.j.get("animations", [])))
+        return
     r = rot(c.get("rotationX", 0), c.get("rotationY", 0), c.get("rotationZ", 0))
     turned = [p @ r.T for *_, p in parts]
     lo = np.min([t[0].min(0) for t in turned], 0)
@@ -270,8 +313,14 @@ def place_cube(scene, res, c, inst):
     for face, quad in FACES.items():
         if not c.get(f"{face}FaceVisible", True): continue
         name = c.get(f"{face}FaceResourceName", "")
-        file = res.get(name, name)
-        img = Image.open(src / file) if file and (src / file).is_file() else None
+        file = resource_path(res, name) if name else None
+        try:
+            if file is None and name: raise FileNotFoundError(f"textura de cubo ausente: {name}")
+            if file is not None:
+                with Image.open(file) as image_file: img = image_file.convert("RGBA").copy()
+            else: img = None
+        except (OSError, ValueError) as e:
+            print("  textura 3D ignorada", name, repr(e)); img = None
         if img is None and scene.collider:
             g = (np.array(quad, float) * dim + corner - center) @ turn.T + center
             scene.solid.append(g[[0, 1, 2, 0, 2, 3]][:, [0, 2, 1]])
@@ -295,20 +344,83 @@ def camera(scene):
     pitch = math.atan2(mid[1] - pos[1], pos[2] - mid[2])
     return (*pos, 0.0, pitch, ext)
 
+def layout_instances(layout):
+    base = list(layout.get("instances", []))
+    nested = [i for layer in layout.get("layers", []) for i in layer.get("instances", [])]
+    if not nested: return base
+    seen, merged = set(), []
+    for inst in base + nested:
+        marker = inst.get("persistentUuid") or inst.get("instanceId") or json.dumps(inst, sort_keys=True, ensure_ascii=False)
+        if marker not in seen:
+            seen.add(marker); merged.append(inst)
+    return merged
+
+def runtime_script_instances(root, layout, objects):
+    """Extrai instancias 3D criadas por eventos GDevelop em code*.js."""
+    if layout.get("name") != "luna_end":
+        return []
+    import re
+    created = []
+    script_count = 0
+    map_count = 0
+    call_count = 0
+    for path in sorted(root.rglob("code*.js")):
+        try:
+            source = path.read_text(encoding="utf-8")
+        except (OSError, UnicodeError):
+            continue
+        script_count += 1
+        maps = {}
+        for m in re.finditer(r'(gdjs\.[A-Za-z0-9_$]+\.mapOf[A-Za-z0-9_$]+)\s*=\s*Hashtable\.newFrom\(\{\s*"([^"]+)"\s*:\s*gdjs\.[A-Za-z0-9_$]+\.(GD[A-Za-z0-9_$]+)Objects\d+', source):
+            maps[m.group(1)] = (m.group(2), m.group(3))
+        map_count += len(maps)
+        for call in re.finditer(r'gdjs\.evtTools\.object\.createObjectOnScene\(runtimeScene,\s*(gdjs\.[A-Za-z0-9_$]+\.mapOf[A-Za-z0-9_$]+),\s*(-?[0-9.]+),\s*(-?[0-9.]+),\s*"[^"]*"\)', source):
+            call_count += 1
+            map_name, x, y = call.group(1), float(call.group(2)), float(call.group(3))
+            info = maps.get(map_name)
+            if not info:
+                continue
+            name, array_name = info
+            obj = objects.get(name)
+            if not obj or obj.get("type") != "Scene3D::Model3DObject":
+                continue
+            # O setZ pertence ao mesmo bloco de criação; limitar a busca evita capturar outro evento.
+            tail = source[call.end():call.end()+1800]
+            zm = re.search(re.escape(array_name) + r'Objects\d+\[i\]\.getBehavior\("Object3D"\)\.setZ\((-?[0-9.]+)\)', tail)
+            z = float(zm.group(1)) if zm else 0.0
+            created.append({"name": name, "x": x, "y": y, "z": z})
+    print("  PARSER LUNA:", script_count, "scripts,", map_count, "mapas,", call_count, "chamadas,", len(created), "instancias 3D")
+    # Deduplica cópias idênticas sem apagar instâncias repetidas em posições diferentes.
+    unique, seen = [], set()
+    for inst in created:
+        key = (inst["name"], inst["x"], inst["y"], inst["z"])
+        if key not in seen:
+            seen.add(key)
+            unique.append(inst)
+    return unique
+
 def main():
     data, res = resources()
     out.mkdir(parents=True, exist_ok=True)
     globs = {o["name"]: o for o in data["objects"]}
-    cache, worlds = {}, []
+    cache, worlds, conversion_errors = {}, [], []
+    dynamic_instances_by_layout = {}
     def glb(name):
         if name not in cache:
-            try: cache[name] = Glb(src / res.get(name, name))
+            try:
+                file = resource_path(res, name)
+                if file is None: raise FileNotFoundError(f"recurso 3D ausente: {name}")
+                cache[name] = Glb(file)
             except (OSError, ValueError) as e:
-                print("  modelo ignorado", name, e); cache[name] = None
+                conversion_errors.append(f"modelo {name}: {e}")
+                print("  ERRO: modelo nao convertido", name, e); cache[name] = None
         return cache[name]
 
     def save(title, scene):
-        if sum(len(g[0]) for l in scene.static.values() for g in l) + sum(len(a[2]) for a in scene.anim) < 12: return
+        vertices = sum(len(g[0]) for l in scene.static.values() for g in l) + sum(len(a[2]) for a in scene.anim)
+        if vertices < 3:
+            print(f"  SEM GEOMETRIA VISIVEL: {title} ({vertices} vertices, {len(scene.solid)} malhas de colisao, inicio={scene.start})")
+            return
         file = f"w{len(worlds)}.scn"
         tris = scene.write(out / file, camera(scene))
         print(f"{file} {title}: {tris} triangulos, {len(scene.tex)} texturas, {(out / file).stat().st_size >> 20} MB")
@@ -319,12 +431,33 @@ def main():
         worlds.append(f"{title}|{file}\n")
 
     for l in data["layouts"]:
+        instances = layout_instances(l)
+        if l["name"] == "luna_end":
+            dynamic_instances = runtime_script_instances(src, l, {**globs, **{o["name"]: o for o in l["objects"]}})
+            dynamic_instances_by_layout[l["name"]] = dynamic_instances
+            print("  INSTANCIAS DINAMICAS:", len(dynamic_instances))
+            instances += dynamic_instances
+        if l["name"] in ("luna_end", "Only Up", "Only Up Chained"):
+            print("  DIAGNOSTICO LAYOUT:", l["name"], "keys=", sorted(l.keys()))
+            print("  DIAGNOSTICO LAYERS:", [(v.get("name"), sorted(v.keys()), len(v.get("instances", []))) for v in l.get("layers", [])])
+            local_objects = {o["name"]: o for o in l.get("objects", [])}
+            print("  DIAGNOSTICO TIPOS LOCAIS:", sorted({o.get("type", "?") for o in local_objects.values()}))
+            print("  DIAGNOSTICO OBJETOS 3D:", [(n, o.get("type"), o.get("content", {})) for n, o in local_objects.items() if "3D" in o.get("type", "")][:80])
+            print("  DIAGNOSTICO INSTANCIAS:", [(i.get("name"), local_objects.get(i.get("name"), globs.get(i.get("name"), {})).get("type", "nao encontrado")) for i in instances])
+            print("  DIAGNOSTICO EVENTOS:", json.dumps(l.get("events", l.get("eventsSheet", {})), ensure_ascii=False)[:12000])
         if ONLY and l["name"] not in ONLY: continue
         objs = {**globs, **{o["name"]: o for o in l["objects"]}}
-        three = [(objs[i["name"]], i) for i in l["instances"]
-                 if objs.get(i["name"], {}).get("type") in ("Scene3D::Model3DObject", "Scene3D::Cube3DObject")]
-        if not any("Model" in o["type"] for o, _ in three): continue
-        scene = Scene(256 if len(three) > 50 else 512)
+        three = [(objs[i["name"]], i) for i in instances
+                 if i["name"] != "RendererAnchor" and
+                 objs.get(i["name"], {}).get("type") in ("Scene3D::Model3DObject", "Scene3D::Cube3DObject")]
+        # Cube3D-only layouts tambem sao fases 3D validas (nao descartar por falta de Model3D).
+        if not three: continue
+        # Cenas muito grandes precisam de um orçamento de textura menor no Xbox 360.
+        # Mantém geometria, colisões e objetos; reduz somente a resolução máxima
+        # das texturas de cenários com mais de 200 objetos 3D.
+        tex_budget = 128 if len(three) > 200 else (256 if len(three) > 50 else 512)
+        print(f"  orçamento de textura: {tex_budget}px ({len(three)} objetos 3D)")
+        scene = Scene(tex_budget)
         for o, inst in three:
             c = o["content"]
             name = o["name"]
@@ -334,10 +467,17 @@ def main():
                 scene.start = (inst.get("x", 0), inst.get("z", 0) + h, inst.get("y", 0), h)
                 continue
             try:
-                if o["type"] == "Scene3D::Cube3DObject": place_cube(scene, res, c, inst)
-                elif glb(c["modelResourceName"]): place_model(scene, glb(c["modelResourceName"]), c, inst, 12 if len(three) <= 50 else 1)
+                if o["type"] == "Scene3D::Cube3DObject":
+                    place_cube(scene, res, c, inst)
+                else:
+                    model = glb(c["modelResourceName"])
+                    if model is None:
+                        raise ValueError(f"modelo ausente: {c.get('modelResourceName')}")
+                    # Cenas grandes mantem amostras de animacao; uma unica pose congelava personagens.
+                    place_model(scene, model, c, inst, 12 if len(three) <= 50 else 6)
             except (KeyError, ValueError, OSError) as e:
-                print("  objeto ignorado", o["name"], repr(e))
+                conversion_errors.append(f"{l['name']}/{o['name']}: {e}")
+                print("  ERRO: objeto 3D nao convertido", o["name"], repr(e))
         # fases sem malha de colisao propria: o que aparece parado vira chao e parede
         if not scene.solid:
             scene.solid = [g[2] for lst in scene.static.values() for g in lst]
@@ -345,21 +485,42 @@ def main():
             p = np.concatenate(scene.solid)
             mid = np.median(p, 0)
             scene.start = (float(mid[0]), float(mid[1]) + 200, float(mid[2]), 150.0)
+        visible_vertices = sum(len(g[0]) for group in scene.static.values() for g in group) + sum(len(a[2]) for a in scene.anim)
+        print(f"  auditoria {l['name']}: {len(three)} objetos 3D, {visible_vertices} vertices visiveis, {len(scene.solid)} malhas de colisao, inicio={scene.start}")
+        if visible_vertices < 300:
+            for obj, inst in three:
+                content = obj.get("content", {})
+                print("    OBJETO 3D:", obj["name"], obj["type"],
+                      "modelo=", content.get("modelResourceName"),
+                      "pos=", (inst.get("x", 0), inst.get("y", 0), inst.get("z", 0)),
+                      "size=", (inst.get("width"), inst.get("height"), inst.get("depth")))
         save(l["name"], scene)
 
-    # visualizador: cada modelo animado do jogo, sozinho, com a primeira animacao do proprio arquivo
-    for path in sorted(src.glob("*.glb")):
-        if ONLY and path.name not in ONLY: continue
-        g = glb(path.name)
-        if not g or not g.j.get("animations"): continue
-        scene = Scene(512)
-        try:
-            place_model(scene, g, {"rotationX": 90, "keepAspectRatio": True, "originLocation": "BottomCenterZ",
-                                   "width": 200, "height": 200, "depth": 200}, {"x": 0, "y": 0, "z": 0}, 24)
-        except (KeyError, ValueError, OSError) as e:
-            print("  animado ignorado", path.name, repr(e)); continue
-        title = path.stem.split("_", 2)[-1] if path.stem.startswith("BB368_") else path.stem
-        save("Modelo " + title[:36], scene)
+    # Modelos isolados nao sao fases jogaveis; so layouts reais entram em worlds.txt.
     (out / "worlds.txt").write_text("".join(worlds))
+    # Auditoria automatica: toda layout com objetos 3D deve ser contabilizada.
+    exported = {line.split("|", 1)[0] for line in worlds}
+    audit = []
+    missing = []
+    for layout in data["layouts"]:
+        if ONLY and layout["name"] not in ONLY:
+            continue
+        objs = {**globs, **{o["name"]: o for o in layout["objects"]}}
+        audited_instances = layout_instances(layout)
+        audited_instances += dynamic_instances_by_layout.get(layout["name"], [])
+        count = sum(1 for inst in audited_instances
+                    if inst["name"] != "RendererAnchor" and
+                    objs.get(inst["name"], {}).get("type") in
+                    ("Scene3D::Model3DObject", "Scene3D::Cube3DObject"))
+        if count:
+            ok = layout["name"] in exported
+            audit.append(f"{'OK' if ok else 'MISSING'}|{layout['name']}|{count} objetos 3D\\n")
+            if not ok:
+                missing.append(layout["name"])
+    (out / "worlds_audit.txt").write_text("".join(audit))
+    if missing:
+        conversion_errors.extend(f"fase sem geometria exportada: {name}" for name in missing)
+    if conversion_errors:
+        raise RuntimeError("Conversao 3D incompleta; consulte worlds_audit.txt: " + " | ".join(conversion_errors[:20]))
 
 main()

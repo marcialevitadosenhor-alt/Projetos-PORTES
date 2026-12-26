@@ -15,7 +15,9 @@ for bf in sorted(src.glob("* ChartBF.json")):
     try:
         n = sorted(notes(bf, 1) + notes(src / f"{song} ChartDad.json", 0))
     except Exception as e:
-        print("PULADO", song, e); continue
+        raise RuntimeError(f"Chart incompleto ou invalido: {song}: {e}") from e
+    if len(n) > 20000:
+        raise RuntimeError(f"Chart excede o limite do runtime (20000 notas): {song}: {len(n)}")
     (out / f"{song}.chr").write_bytes(struct.pack(">4sI", b"CHR1", len(n)) +
         b"".join(struct.pack(">IHBBB3x", a, min(s, 65535), l, k, p) for a, s, l, k, p in n))
     print(song, len(n))
@@ -28,5 +30,8 @@ lst = []
 for c in sorted(out.glob("*.chr"), key=lambda c: c.stem.lower()):
     m = max((a for a in audio if c.stem.lower().startswith(a)), key=len, default=None)
     if m: lst.append(f"{c.stem}|{m}\n")
-    else: print("SEM MUSICA", c.stem)
+    else: raise RuntimeError(f"Chart sem arquivo de audio correspondente: {c.stem}")
+if not lst:
+    raise RuntimeError("Nenhum chart foi convertido; pacote original incompleto")
 (out / "songs.txt").write_text("".join(lst))
+print(f"Auditoria musical OK: {len(lst)} charts, {len(audio)} fontes de audio")

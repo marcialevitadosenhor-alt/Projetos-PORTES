@@ -3,6 +3,14 @@ on:
   push:
     paths: ['ports/gabs-horror-x360/**', '.github/workflows/xex.yml']
   workflow_dispatch:
+    inputs:
+      fanon_zip_url:
+        description: "URL HTTPS publica do ZIP convertido/original Vs Fanon Chara V3 (opcional)"
+        required: false
+        type: string
+concurrency:
+  group: gabs-horror-x360-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   xex:
     permissions:
@@ -16,9 +24,12 @@ jobs:
             /ports/gabs-horror-x360/
             /.github/
             /Gabs Horror 3D.7z.*
-            /versus_fanum_chiara_e3/
           sparse-checkout-cone-mode: false
       - run: cc -Wall -Wextra -Werror ports/gabs-horror-x360/src/rules_test.c -o /tmp/rules && /tmp/rules
+      - run: cc -std=c11 -Wall -Wextra -Werror ports/gabs-horror-x360/src/manifest_test.c -o /tmp/manifest && /tmp/manifest
+      - run: cc -std=c11 -Wall -Wextra -Werror -Wno-unused-function ports/gabs-horror-x360/src/qt_test.c -o /tmp/qt && /tmp/qt
+      - run: python3 -m py_compile ports/gabs-horror-x360/tools/convert_3d.py ports/gabs-horror-x360/tools/convert_scenes.py ports/gabs-horror-x360/tools/convert_songs.py ports/gabs-horror-x360/tools/audit_qt.py ports/gabs-horror-x360/tools/import_fnf_mods.py
+      - run: python3 -m unittest discover -s ports/gabs-horror-x360/tests -v
       - uses: actions/cache@v4
         id: tc
         with:
@@ -30,22 +41,151 @@ jobs:
           sudo apt-get update -qq
       - if: steps.tc.outputs.cache-hit != 'true'
         run: sh ports/gabs-horror-x360/tools/toolchain.sh "$PWD/../xsdk"
-      - run: |
+      - name: Download and rebuild 14 Fanon Chara archive parts
+        if: inputs.fanon_zip_url == ''
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/fanon-parts
+          # As partes ficam na branch main deste repositorio: busca pelo git, autenticado.
+          git fetch --no-tags --depth=1 origin main
+          for n in $(seq 1 14); do
+            i=$(printf "%03d" "$n")
+            git cat-file blob "FETCH_HEAD:versus_fanum_chiara_e3/versus_fanum_chiara_e3_7z.$i" > "/tmp/fanon-parts/$i"
+          done
+          cat /tmp/fanon-parts/{001,002,003,004,005,006,007,008,009,010,011,012,013,014} > /tmp/fanon-source.7z
+          test "$(stat -c%s /tmp/fanon-source.7z)" -eq 340511813
+          7z t /tmp/fanon-source.7z
+          mkdir -p /tmp/fanon-extracted
+          7z x -y -o/tmp/fanon-extracted /tmp/fanon-source.7z
+          python3 - <<'PY'
+          import pathlib, zipfile
+          root=pathlib.Path("/tmp/fanon-extracted")
+          candidates=[]
+          for p in root.rglob("*.zip"):
+              try:
+                  with zipfile.ZipFile(p) as z:
+                      names=[n.lower().lstrip("/") for n in z.namelist()]
+                      if any(("/mods/vs fanoncharav3/data/" in ("/" + n)) for n in names):
+                          candidates.append(p)
+              except Exception:
+                  pass
+          if candidates:
+              source=candidates[0]
+              pathlib.Path("/tmp/fanon-mod.zip").write_bytes(source.read_bytes())
+              print("ZIP original localizado:",source)
+          else:
+              files=[p for p in root.rglob("*") if p.is_file()]
+              matches=[p for p in files if "/mods/vs fanoncharav3/data/" in ("/"+p.as_posix().lower().lstrip("/"))]
+              if not matches:
+                  raise SystemExit("Arquivo 7z valido, mas nao encontrei a estrutura Mods/Vs FanonCharaV3/data necessaria para importar.")
+              with zipfile.ZipFile("/tmp/fanon-mod.zip","w",zipfile.ZIP_DEFLATED) as z:
+                  for p in files:
+                      z.write(p,p.relative_to(root).as_posix())
+              print("Estrutura do mod empacotada em ZIP:",len(files),"arquivos")
+          with zipfile.ZipFile("/tmp/fanon-mod.zip") as z:
+              names=[n.lower().lstrip("/") for n in z.namelist()]
+              charts=[n for n in names if ("/mods/vs fanoncharav3/data/" in ("/" + n)) and n.endswith(".json") and not n.endswith(("/meta.json","/events.json","/dialogue.json"))]
+              print("Charts JSON encontrados:",len(charts))
+              if not charts:
+                  raise SystemExit("Nenhum chart JSON do Fanon Chara encontrado no pacote.")
+          PY
+      - name: Download optional externally hosted Fanon ZIP
+        if: inputs.fanon_zip_url != ''
+        env:
+          FANON_ZIP_URL: ${{ inputs.fanon_zip_url }}
+        run: |
+          case "$FANON_ZIP_URL" in
+            https://*) curl --fail --location --retry 3 --output /tmp/fanon-mod.zip "$FANON_ZIP_URL" ;;
+            *) echo "ERRO: a URL do mod precisa usar HTTPS"; exit 1 ;;
+          esac
+          test -s /tmp/fanon-mod.zip
+          python3 -m zipfile -t /tmp/fanon-mod.zip
+      - name: Build Xbox 360 package
+        env:
+          GABS_FNF_CHARA_ZIP: /tmp/fanon-mod.zip
+        run: |
           sudo apt-get install -y -qq cmake ninja-build p7zip-full ffmpeg python3-pil python3-numpy glslang-tools
           cat "Gabs Horror 3D.7z."* > /tmp/g.7z
           7z x -y -o/tmp/game /tmp/g.7z > /dev/null
-          cat versus_fanum_chiara_e3/*7z.* > /tmp/c.7z
-          7z x -y -o/tmp/chara /tmp/c.7z > /dev/null
-          unzip -q "/tmp/chara/versus fanum chiara e3.zip" '*/mods/VS FanonCharaV3/data/*' '*/mods/VS FanonCharaV3/songs/*' -d /tmp/chara
-          CHARA="/tmp/chara/versus fanum chiara e3/Vs Fanon Chara V3/mods/VS FanonCharaV3" sh ports/gabs-horror-x360/build.sh "/tmp/game/Gabs Horror 3D/Game" "$PWD/../xsdk"
+          sh ports/gabs-horror-x360/build.sh "/tmp/game/Gabs Horror 3D/Game" "$PWD/../xsdk"
+      - name: Validate generated Xbox executables and package layout
+        run: |
+          python3 - <<'PY'
+          import json, struct
+          from pathlib import Path
+          root = Path("ports/gabs-horror-x360/out/GabsHorror360")
+          for name in ("gabs.xex", "teste.xex"):
+              path = root / name
+              if not path.is_file():
+                  raise SystemExit(f"ERRO: executavel ausente: {path}")
+              with path.open("rb") as f:
+                  magic = f.read(4)
+              if magic != b"XEX2" or path.stat().st_size < 128 * 1024:
+                  raise SystemExit(f"ERRO: XEX invalido ou incompleto: {path}")
+              print(f"OK: {name}, {path.stat().st_size} bytes, cabecalho XEX2")
+          required = ("data/menu.vid", "data/worlds.txt", "data/worlds_audit.txt",
+                      "mods/README.md", "mods/fnf/active/vs-fanon-chara-v3/README.md")
+          for rel in required:
+              if not (root / rel).is_file():
+                  raise SystemExit(f"ERRO: arquivo obrigatorio ausente: {rel}")
+          worlds = []
+          for line in (root / "data/worlds.txt").read_text(encoding="utf-8").splitlines():
+              if not line.strip():
+                  continue
+              fields = line.split("|", 1)
+              if len(fields) != 2 or not fields[1].endswith(".scn"):
+                  raise SystemExit(f"ERRO: entrada de cenario invalida: {line}")
+              scene = root / "data" / fields[1]
+              if not scene.is_file() or scene.read_bytes()[:4] != b"SCN1":
+                  raise SystemExit(f"ERRO: cenario 3D ausente ou invalido: {fields[1]}")
+              worlds.append(fields[0])
+          if "Banban" not in worlds:
+              raise SystemExit("ERRO: fase Banban nao aparece na lista de cenarios 3D")
+          world_audit = (root / "data/worlds_audit.txt").read_text(encoding="utf-8")
+          if any(line.startswith("MISSING|") for line in world_audit.splitlines()):
+              raise SystemExit("ERRO: ha layouts com objetos 3D sem exportacao")
+          mod = root / "mods/fnf/active/vs-fanon-chara-v3"
+          songs_file = mod / "songs.txt"
+          if not songs_file.is_file():
+              raise SystemExit("ERRO: Vs Fanon Chara V3 nao foi importado; pacote final bloqueado.")
+          entries = [line.strip() for line in songs_file.read_text().splitlines() if line.strip()]
+          if len(entries) != 13:
+              raise SystemExit(f"ERRO: esperado 13 faixas Fanon importadas, encontrado {len(entries)}; pacote final bloqueado.")
+          seen = set()
+          for line in entries:
+              fields = line.split("|")
+              if len(fields) != 4 or not all(fields):
+                  raise SystemExit(f"ERRO: manifesto Fanon invalido: {line}")
+              _, audio, scene, chart = fields
+              if scene != "-1" or audio in seen or chart in seen:
+                  raise SystemExit(f"ERRO: ID duplicado ou cena inesperada: {line}")
+              seen.update((audio, chart))
+              wav, chr = mod / (audio + ".wav"), mod / (chart + ".chr")
+              if not wav.is_file() or not chr.is_file():
+                  raise SystemExit(f"ERRO: asset Fanon ausente: {audio}/{chart}")
+              if wav.stat().st_size < 1024 or wav.read_bytes()[:4] != b"RIFF":
+                  raise SystemExit(f"ERRO: WAV invalido: {wav.name}")
+              raw = chr.read_bytes()
+              if len(raw) < 8 or raw[:4] != b"CHR1":
+                  raise SystemExit(f"ERRO: chart CHR1 invalido: {chr.name}")
+              count = struct.unpack(">I", raw[4:8])[0]
+              if count < 1 or count > 20000 or len(raw) != 8 + count * 12:
+                  raise SystemExit(f"ERRO: contagem/tamanho CHR1 invalido: {chr.name}")
+          manifest_path = mod / "mods_manifest.json"
+          if not manifest_path.is_file():
+              raise SystemExit("ERRO: manifesto tecnico do Fanon ausente")
+          manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+          charts = manifest.get("mods", [{}])[0].get("charts", [])
+          ready = [item for item in charts if item.get("status") in ("ready-for-catalog", "ready-with-unsupported-note-types")]
+          flagged = [item for item in charts if item.get("status") == "ready-with-unsupported-note-types"]
+          if len(charts) != 13 or len(ready) != 13:
+              raise SystemExit(f"ERRO: importacao incompleta no manifesto ({len(ready)}/13 prontas)")
+          unsupported = sum(int(item.get("unsupported_note_count", 0)) for item in flagged)
+          print(f"OK: Fanon Chara instalado: 13 faixas, WAV e CHR1 validados estruturalmente; {len(flagged)} charts com tipos especiais pendentes ({unsupported} notas)")
+          PY
       - uses: actions/upload-artifact@v4
         with:
           name: GabsHorror360
-          path: ports/gabs-horror-x360/out/GabsHorror360
-      - env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          cd ports/gabs-horror-x360/out
-          zip -qr /tmp/GabsHorror360.zip GabsHorror360
-          gh release create "gabs-x360-$GITHUB_RUN_NUMBER" /tmp/GabsHorror360.zip --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
-            --title "Gabs Horror 360 (teste $GITHUB_RUN_NUMBER)" --notes "Nao testado em console."
+          path: |
+            ports/gabs-horror-x360/out/GabsHorror360
+            ports/gabs-horror-x360/out/QT_SOURCE_AUDIT.md
