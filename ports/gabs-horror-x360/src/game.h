@@ -27,7 +27,7 @@ static int load_image(Image *im, const char *dir, const char *name)
 	uint8_t h[8];
 	snprintf(path, sizeof path, "%s%s", dir, name);
 	FILE *f = fopen(path, "rb");
-	if (!f) return 0;
+	if (!f) { snprintf(load_missing, sizeof load_missing, "%s (nao abriu)", name); return 0; }
 	if (fread(h, 1, 8, f) != 8) goto fail;
 	im->w = be32(h);
 	im->h = be32(h + 4);
@@ -39,6 +39,7 @@ static int load_image(Image *im, const char *dir, const char *name)
 	fclose(f);
 	return 1;
 fail:
+	snprintf(load_missing, sizeof load_missing, "%s (incompleto ou sem memoria)", name);
 	fclose(f);
 	free(im->px);
 	im->px = 0;
@@ -48,7 +49,7 @@ fail:
 static int load_assets(Assets *a, const char *dir)
 {
 	char name[32], line[128];
-	int ok = load_image(&a->title, dir, "title.raw") && load_image(&a->load, dir, "load.raw") && load_image(&a->bg, dir, "bg.raw") && load_image(&a->stage, dir, "stage.raw") && load_image(&a->font, dir, "font.raw");
+	int ok = load_image(&a->title, dir, "title.raw") && load_image(&a->load, dir, "load.raw") && load_image(&a->bg, dir, "bg.raw") && load_image(&a->font, dir, "font.raw");
 	for (int i = 0; ok && i < 4; i++) {
 		snprintf(name, sizeof name, "note%d.raw", i);
 		ok = load_image(&a->note[i], dir, name);
@@ -62,6 +63,14 @@ static int load_assets(Assets *a, const char *dir)
 		}
 	}
 	if (!ok) return 0;
+	// palco padrao: fundo escurecido calculado aqui (nao le mais stage.raw)
+	a->stage = a->bg;
+	a->stage.px = malloc((size_t)a->bg.w * a->bg.h * 4);
+	if (!a->stage.px) { snprintf(load_missing, sizeof load_missing, "palco (sem memoria)"); return 0; }
+	for (size_t i = 0; i < (size_t)a->bg.w * a->bg.h; i++) {
+		const uint32_t v = a->bg.px[i];
+		a->stage.px[i] = 0xFF000000 | ((v >> 16 & 255) * 2 / 5) << 16 | ((v >> 8 & 255) * 2 / 5) << 8 | (v & 255) * 2 / 5;
+	}
 	snprintf(load_missing, sizeof load_missing, "songs.txt");
 	snprintf(line, sizeof line, "%ssongs.txt", dir);
 	FILE *f = fopen(line, "rb");
