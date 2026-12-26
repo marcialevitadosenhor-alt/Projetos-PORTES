@@ -14,8 +14,17 @@ sys.path.insert(0, str(TOOLS))
 import import_fnf_mods as importer
 
 
+def make_ima_wav():
+    block = bytes(256)
+    fmt = struct.pack("<HHIIHHH", 0x11, 2, 48000, 24000, 256, 4, 2) + struct.pack("<H", 505)
+    chunks = b"fmt " + struct.pack("<I", len(fmt)) + fmt
+    chunks += b"data" + struct.pack("<I", len(block)) + block
+    body = b"WAVE" + chunks
+    return b"RIFF" + struct.pack("<I", len(body)) + body
+
+
 class ImporterTests(unittest.TestCase):
-    def test_chart_conversion_maps_lanes_and_note_types(self):
+    def test_runtime_wav_profile_is_checked_strictly(self):\n        good = make_ima_wav()\n        self.assertTrue(importer.valid_ima_adpcm_wav(good))\n        self.assertFalse(importer.valid_ima_adpcm_wav(b"RIFF" + bytes(1200)))\n        self.assertFalse(importer.valid_ima_adpcm_wav(good[:-1]))\n\n    def test_chart_conversion_maps_lanes_and_note_types(self):
         source = {
             "song": {
                 "song": "Test Song",
@@ -65,7 +74,7 @@ class ImporterTests(unittest.TestCase):
                 audio, chart = f"audio-{i}", f"chart-{i}"
                 lines.append(f"Fanon Chara - Song {i}|{audio}|-1|{chart}")
                 raw = b"CHR1" + struct.pack(">I", 1) + importer.REC.pack(1000, 0, 0, 0, 1)
-                payloads[audio + ".wav"] = b"RIFF" + bytes(1100)
+                payloads[audio + ".wav"] = make_ima_wav()
                 payloads[chart + ".chr"] = raw
                 item = {
                     "id": chart,
@@ -125,7 +134,7 @@ class ImporterTests(unittest.TestCase):
                 )
 
             def fake_ffmpeg(command, capture_output, text):
-                pathlib.Path(command[-1]).write_bytes(b"RIFFfake")
+                pathlib.Path(command[-1]).write_bytes(make_ima_wav())
                 return mock.Mock(returncode=0, stderr="")
 
             with mock.patch.object(sys, "argv", [
