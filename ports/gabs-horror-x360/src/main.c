@@ -266,7 +266,7 @@ static void refresh_menu_preview(int mode, int selected)
     const Song *song = &assets.songs[selected];
     if (song->scene >= 0) {
         const char *dir = song->dir[0] ? song->dir : DATA_DIR;
-        if (!load_scene(&menu_preview_scene, dir, song->scene))
+        if (!load_scene_preview(&menu_preview_scene, dir, song->scene))
             xsdk_log_write("menu: previa de cenario indisponivel para %s", song->name);
     }
 }
