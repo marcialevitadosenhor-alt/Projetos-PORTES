@@ -73,29 +73,16 @@ int main(void)
 	assert(p.expire_cursor == 3 && p.misses == 3);
 	expire(&p, misses, 3, 2000);
 	assert(p.expire_cursor == 3 && p.misses == 3);
-	// Esquiva protege o dano de um miss cujo instante de impacto cai na janela QT.
+	// Como no original, a esquiva so protege do impacto da serra: notas e armadilhas continuam valendo.
 	Note dodge_miss = { .t = 1100, .player = 1 };
 	play_init(&p);
 	assert(dodge_start(&p, 1000));
 	expire(&p, &dodge_miss, 1, 1300);
-	assert(p.misses == 1 && near(p.health, 0.5f));
-	// Fora da janela, o mesmo miss aplica dano normalmente.
-	dodge_miss = (Note){ .t = 999, .player = 1 };
-	play_init(&p);
-	assert(dodge_start(&p, 1000));
-	expire(&p, &dodge_miss, 1, 1300);
 	assert(p.misses == 1 && near(p.health, 0.46f));
-	// A esquiva neutraliza o dano de uma armadilha pressionada dentro da janela.
 	Note dodge_trap = { .t = 1100, .kind = NOTE_HURT, .player = 1 };
 	play_init(&p);
 	assert(dodge_start(&p, 1000));
 	assert(press(&p, &dodge_trap, 1, 0, 1100) != 0);
-	assert(p.misses == 1 && near(p.health, 0.5f));
-	// A mesma armadilha fora da janela continua causando dano.
-	dodge_trap = (Note){ .t = 999, .kind = NOTE_HURT, .player = 1 };
-	play_init(&p);
-	assert(dodge_start(&p, 1000));
-	assert(press(&p, &dodge_trap, 1, 0, 999) != 0);
 	assert(p.misses == 1 && near(p.health, 0.35f));
 	// Holds so consultam a janela de duracao maxima e mantem ganho proporcional ao tempo.
 	Note held_note = { .t = 100, .len = 400, .lane = 0, .player = 1, .done = 2 };

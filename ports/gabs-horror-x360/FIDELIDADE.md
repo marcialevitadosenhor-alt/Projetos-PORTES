@@ -26,3 +26,10 @@ Objetivo: completar o porte nativo de Xbox 360 preservando integralmente a vers�
 
 ## Estado inicial
 Auditoria identificou as lacunas acima. A lista é um plano de trabalho, não uma declaração de que os recursos já foram implementados.
+
+## Ataques de serra do Termination (26/12/2026)
+- Triangulos de alerta (1 a 4), serra (preparo e disparo), sons e esquiva portados de `QTEvents.json`, `QTFramePose` (data.js) e `code12.js`.
+- Impacto 90 ms apos o disparo; sem esquiva (janela de 222 ms) a vida zera, como no original. No treino a vida nao zera.
+- Esquiva em LB, RB ou R3. Ela protege apenas do impacto da serra, nao de notas perdidas ou armadilhas.
+- Testes: `src/qt_test.c` (regra, mistura e todos os ataques das 6 dificuldades).
+- Pendente: animacao de esquiva do BF, garras (`KB_Pincer`), gradientes de alarme. Nao testado no Xbox 360.

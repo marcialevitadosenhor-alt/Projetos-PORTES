@@ -4,6 +4,7 @@
 #include "adpcm.h"
 #include "game.h"
 #include "world.h"
+#include "qt_draw.h"
 #include "xsdk/audio.h"
 #include "xsdk/gpu.h"
 #include "xsdk/kernel.h"
@@ -20,6 +21,10 @@ static Adpcm song;
 static volatile int stop, paused, ended;
 static volatile unsigned audio_queued;
 static Scene scene;
+static Qt qt;
+static QtArt qt_art;
+static volatile unsigned dodge_sounds;
+static volatile int qt_on;
 static Scene menu_preview_scene;
 static int menu_preview_index = -2, menu_preview_mode = -1;
 static int world_ready;
@@ -40,6 +45,10 @@ static void *feed(void *unused)
 			out[XSDK_AUDIO_FRONT_LEFT * XSDK_AUDIO_FRAME_SAMPLES + i] = s[0] / 32768.0f;
 			out[XSDK_AUDIO_FRONT_RIGHT * XSDK_AUDIO_FRAME_SAMPLES + i] = s[1] / 32768.0f;
 		}
+		if (qt_on) /* sons dos ataques no ponto exato da musica */
+			qt_mix(&qt, audio_queued * XSDK_AUDIO_FRAME_SAMPLES, dodge_sounds,
+				out + XSDK_AUDIO_FRONT_LEFT * XSDK_AUDIO_FRAME_SAMPLES,
+				out + XSDK_AUDIO_FRONT_RIGHT * XSDK_AUDIO_FRAME_SAMPLES, XSDK_AUDIO_FRAME_SAMPLES);
 		xsdk_audio_queue_frame();
 		++audio_queued;
 		/* EOF so vale depois que o ultimo bloco entrou na fila de reproducao. */
@@ -350,6 +359,18 @@ static const char *play(const Song *s)
 		}
 		world_loaded = 1;
 	}
+	/* ataques de serra: so quando a musica tem arquivo .atk (Termination) */
+	qt_on = 0;
+	snprintf(path, sizeof path, "%s%s.atk", song_dir, s->chart[0] ? s->chart : s->name);
+	if (qt_load_events(&qt, path)) {
+		int ok = qt_art_load(&qt_art, DATA_DIR);
+		for (int i = 0; ok && i < QT_SOUNDS; i++) {
+			snprintf(path, sizeof path, DATA_DIR "qt%d.pcm", i);
+			ok = qt_load_sound(&qt.sound[i], path);
+		}
+		if (ok) { qt_on = 1; p.termination = 1; }
+		else { qt_free(&qt); result = "Arquivos do ataque de serra ausentes"; goto close_file; }
+	}
 	pthread_t thread;
 	int finished = 0;
 	stop = paused = ended = 0;
@@ -374,7 +395,7 @@ static const char *play(const Song *s)
 	}
 	if (!NT_SUCCESS(xsdk_audio_open(XSDK_AUDIO_FRAMES_AHEAD_MAX))) { result = "Falha no audio"; goto close_file; }
 	if (pthread_create(&thread, 0, feed, 0)) { result = "Falha na thread"; goto close_audio; }
-	int choice = 0;
+	int choice = 0, stalled = 0;
 	unsigned old = pad();
 	XsdkAudioStats stats;
 	const char *rating = "";
@@ -390,7 +411,8 @@ static const char *play(const Song *s)
 		if (hit & INPUT_GAMEPAD_BACK) break;
 		if (hit & INPUT_GAMEPAD_START) { paused = !paused; choice = 0; }
 		// No original, Space inicia a esquiva somente em Termination; R3 e a adaptacao para o controle Xbox.
-		if (!paused && p.termination && (hit & INPUT_GAMEPAD_RIGHT_THUMB) && dodge_start(&p, now)) {
+		if (!paused && p.termination && (hit & (INPUT_GAMEPAD_LEFT_SHOULDER | INPUT_GAMEPAD_RIGHT_SHOULDER | INPUT_GAMEPAD_RIGHT_THUMB)) && dodge_start(&p, now)) {
+			++dodge_sounds;
 			rating = "ESQUIVA";
 			rating_until = now + 400;
 		}
@@ -440,6 +462,10 @@ static const char *play(const Song *s)
 			draw_play_overlay(canvas, &assets, n, count, &p, now, held, !paused && now < rating_until ? rating : "", &scene, cfg.player_only);
 		else
 			draw_play(canvas, &assets, n, count, &p, now, held, !paused && now < rating_until ? rating : "", &scene, cfg.player_only);
+		if (qt_on) {
+			if (!paused) qt_update(&qt, &p, now);
+			qt_draw(canvas, &assets, &qt, &qt_art, now);
+		}
 		if (paused) {
 			static const char *const options[3] = { "CONTINUAR", "REINICIAR", "SAIR DA MUSICA" };
 			draw_box(canvas, &assets, "PAUSA", options, 3, choice, 220);
@@ -452,14 +478,22 @@ static const char *play(const Song *s)
 			if (!presented) break;
 		} else if (!show()) break;
 		if (training && p.health < 0.05f) p.health = 0.05f;
+		if (!paused && stats.played == 0 && ++stalled > 120) rating = "AUDIO PARADO", rating_until = now + 400;
 		const int won = audio_queue_drained(ended, (unsigned)stats.played, audio_queued) || now > (int)n[count - 1].t + n[count - 1].len + 3000;
 		if (p.health <= 0 || won) { finished = won && p.health > 0 ? 2 : 1; break; }
 	}
 	stop = 1;
 	pthread_join(thread, 0);
+	/* diagnostico em gabs.log para "notas nao aparecem": relogio de audio x chart */
+	xsdk_audio_stats(&stats);
+	xsdk_log_write("musica %s: %d notas, primeira em %u ms, %u quadros tocados, %u na fila, %u silenciosos",
+		s->name, count, (unsigned)n[0].t, (unsigned)stats.played, audio_queued, (unsigned)stats.silent);
 close_audio:
 	xsdk_audio_close();
 close_file:
+	qt_on = 0;
+	qt_free(&qt);
+	qt_art_free(&qt_art);
 	if (world_loaded) world_free(&world);
 	fclose(song.f);
 	free(n);

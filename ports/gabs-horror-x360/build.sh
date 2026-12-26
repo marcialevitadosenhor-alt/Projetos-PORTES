@@ -28,6 +28,9 @@ cp build-hello/hello.xex out/GabsHorror360/teste.xex
 cp build/gabs.xex out/GabsHorror360/
 python3 tools/convert_ui.py "$1" out/GabsHorror360/data
 python3 tools/convert_songs.py "$1" out/GabsHorror360/data
+cc -std=c11 -O2 -Wall -Wextra -Werror -Wno-unused-function src/qt_test.c -o build/qt_test
+python3 tools/convert_qt.py "$1" out/GabsHorror360/data
+build/qt_test out/GabsHorror360/data/*.atk
 # Unico mod FNF habilitado: Vs Fanon Chara V3.
 if [ -n "${GABS_FNF_CHARA_ZIP:-}" ]; then
     FNF_MOD_DIR="out/GabsHorror360/mods/fnf/active/vs-fanon-chara-v3"

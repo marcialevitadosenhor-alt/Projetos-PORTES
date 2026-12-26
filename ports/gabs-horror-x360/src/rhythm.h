@@ -1,3 +1,5 @@
+#ifndef GABS_RHYTHM_H
+#define GABS_RHYTHM_H
 // Regras do jogo de ritmo, portaveis. Tempo em ms.
 #include <stdint.h>
 typedef struct { uint32_t t; uint16_t len; uint8_t lane, kind, player, done; } Note;
@@ -105,9 +107,7 @@ static inline const char *press(Play *p, Note *n, int count, int lane, int now)
 	best->done = 1;
 	p->last_note_kind = best->kind;
 	if (avoid(best)) {
-		// A esquiva tambem neutraliza o dano de armadilhas cujo Due cai na janela QT.
-		if (!dodge_covers_impact(p, (int)best->t))
-			hurt(p, best->kind == NOTE_SUICIDE ? 0.0275f : best->kind == NOTE_MUDDLE ? 0.035f : p->termination ? 0.024f : 0.15f);
+		hurt(p, best->kind == NOTE_SUICIDE ? 0.0275f : best->kind == NOTE_MUDDLE ? 0.035f : p->termination ? 0.024f : 0.15f);
 		if (best->kind == NOTE_MUDDLE) p->score -= 10;
 		p->misses++;
 		return "EVITE!";
@@ -137,9 +137,9 @@ static inline void expire(Play *p, Note *n, int count, int now)
 			note->done = 1;
 			if (note->player && !avoid(note)) {
 				p->misses++;
-				// A esquiva QT protege o impacto da nota se o Due cair na janela ativa.
-				if (!dodge_covers_impact(p, (int)note->t)) hurt(p, 0.04f);
+				hurt(p, 0.04f);
 			}
 		}
 	}
 }
+#endif
