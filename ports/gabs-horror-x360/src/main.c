@@ -86,6 +86,15 @@ static int mod_path_join(char *out, size_t cap, const char *a, const char *b, co
     memcpy(out + na + nb, c, nc + 1);
     return 1;
 }
+static int mod_asset_exists(const char *dir, const char *base, const char *ext)
+{
+    char path[192];
+    if (snprintf(path, sizeof path, "%s%s%s", dir, base, ext) >= (int)sizeof path) return 0;
+    FILE *f = fopen(path, "rb");
+    if (!f) return 0;
+    fclose(f);
+    return 1;
+}
 /* Mods externos: mods/<categoria>/active/<id>/songs.txt + WAV/CHR/cenas no mesmo diretorio. */
 static void load_folder_mods(void)
 {
@@ -141,6 +150,11 @@ static void load_folder_mods(void)
                     if (!strcmp(assets.songs[i].name, candidate.name)) { duplicate = 1; break; }
                 if (duplicate) continue;
                 snprintf(candidate.dir, sizeof candidate.dir, "%s", mod_path);
+                if (!mod_asset_exists(mod_path, candidate.audio, ".wav") ||
+                    !mod_asset_exists(mod_path, candidate.chart, ".chr")) {
+                    xsdk_log_write("mods: faixa %s ignorada; WAV ou CHR ausente", candidate.name);
+                    continue;
+                }
                 assets.songs[assets.count++] = candidate;
                 songs_loaded++;
             }
