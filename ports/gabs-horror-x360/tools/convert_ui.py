@@ -11,12 +11,12 @@ def save(name, im):
 
 # fundo escolhido pelo usuario: inteiro a direita, com uma copia desfocada e escura atras do menu
 art = Image.open(pathlib.Path(__file__).parent.parent / "assets" / "menu_bg.jpg").convert("RGB")
-bg = ImageEnhance.Brightness(art.resize((1280, 1280)).crop((0, 280, 1280, 1000)).filter(ImageFilter.GaussianBlur(18))).enhance(0.45)
-side = art.resize((720, 720), Image.LANCZOS)
+bg = ImageEnhance.Brightness(art.resize((1280, 1707)).crop((0, 450, 1280, 1170)).filter(ImageFilter.GaussianBlur(20))).enhance(0.35)
+side = art.resize((540, 720), Image.LANCZOS)
 fade = Image.new("L", side.size, 255)
-for x in range(160):
-    fade.paste(x * 255 // 160, (x, 0, x + 1, 720))
-bg.paste(side, (560, 0), fade)
+for x in range(90):
+    fade.paste(255 - x * 255 // 90, (539 - 89 + x, 0, 540 - 89 + x, 720))
+bg.paste(side, (0, 0), fade)
 save("bg.raw", bg)
 save("stage.raw", ImageEnhance.Brightness(bg).enhance(0.4))
 COLOR = [(194, 75, 153), (0, 192, 255), (18, 250, 5), (249, 57, 63)]

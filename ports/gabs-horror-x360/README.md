@@ -93,3 +93,8 @@ Original: GDevelop (JavaScript, PixiJS/Three.js) em Electron. Nao ha codigo nati
 
 ## Rodar
 Copie out/GabsHorror360 (gabs.xex + data/) para o console e abra gabs.xex. O log sai em gabs.log.
+
+## 26/12/2026 - uniao dos branches (ler primeiro)
+- O testador usa o menu de cartoes (antes no branch gabs-horror-fidelidade); agora tudo esta no main. Continuar pelo main.
+- Video do testador: "AUDIO PARADO" (driver nao consome quadros). Correcao ainda NAO testada no console: driver aberto uma unica vez, sons de interface desligados, relogio reserva para as notas andarem. Ver "audio ..." no gabs.log.
+- Menu Pennywise animado (assets/menu_bg.jpg); acesso ao modo 3D e textos "3D" removidos do menu.

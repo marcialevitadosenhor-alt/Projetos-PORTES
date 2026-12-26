@@ -89,8 +89,7 @@ static int load_assets(Assets *a, const char *dir)
 	}
 	if (f) fclose(f);
 	// fundo animado do menu inteiro na RAM (opcional)
-	snprintf(line, sizeof line, "%smenu.vid", dir);
-	f = fopen(line, "rb");
+	f = NULL; // menu agora usa imagem fixa
 	if (f) {
 		fseek(f, 0, SEEK_END);
 		const long size = ftell(f), one = 640 * 360 * 2;
@@ -354,33 +353,43 @@ static void glow_dot(uint32_t *c, int cx, int cy, int radius, int power)
 			c[y * W + x] = (v & 0xFF00FFFF) | (uint32_t)(r > 255 ? 255 : r) << 16;
 		}
 }
+// Menu Pennywise: fundo pronto (copia rapida) + olho pulsando, balao subindo e falha de TV.
+static void draw_balloon(uint32_t *c, int cx, int cy)
+{
+	for (int y = -44; y <= 44; y++)
+		for (int x = -34; x <= 34; x++) {
+			const int d = x * x * 44 * 44 + y * y * 34 * 34, px = cx + x, py = cy + y;
+			if (d > 34 * 34 * 44 * 44 || px < 0 || px >= W || py < 0 || py >= H) continue;
+			const int light = (x + 12) * (x + 12) + (y + 18) * (y + 18) < 60;
+			c[py * W + px] = light ? 0xFFFFB0B0 : d > 34 * 34 * 44 * 44 / 10 * 7 ? 0xFF700808 : 0xFFC01018;
+		}
+	for (int y = 45; y < 140; y++) {
+		const int px = cx + ((y / 16) & 1 ? 2 : -2), py = cy + y;
+		if (px >= 0 && px < W && py >= 0 && py < H) c[py * W + px] = 0xFFB0B0B0;
+	}
+}
 static void draw_video(uint32_t *c, const Assets *a, int ms)
 {
-	if (!a->video_frames) { memcpy(c, a->bg.px, W * H * 4); return; }
-	const uint16_t *s = a->video + (size_t)(ms / 66 % a->video_frames) * 640 * 360;
-	const int wave = ms / 8 % 512, breathe = wave < 256 ? wave : 511 - wave; // 0..255 em ~4 s
-	const int zoom = 256 + breathe / 6;                                       // ate 1,17x
-	const int ox = 310, oy = 167; // centro entre os olhos no video
-	const int glitch = ms % 2600 < 140 ? (ms / 33 * 97) % 330 : -100;
-	static int sx[640];
-	for (int x = 0; x < 640; x++) sx[x] = ox + ((x + 120 - ox) * 256) / zoom;
-	for (int y = 0; y < 360; y++) {
-		const int sy = oy + ((y - oy) * 256) / zoom;
-		const uint16_t *row = s + (sy < 0 ? 0 : sy > 359 ? 359 : sy) * 640;
-		const int shift = y >= glitch && y < glitch + 26 ? 18 : 0;
-		uint32_t *d = c + y * 2 * W;
-		for (int x = 0; x < 640; x++) {
-			const int from = sx[x] + shift;
-			const uint32_t v = from >= 0 && from < 640 ? row[from] : 0, r = v >> 11, g = v >> 5 & 63, b = v & 31;
-			d[x * 2] = d[x * 2 + 1] = 0xFF000000 | (r << 3 | r >> 2) << 16 | (g << 2 | g >> 4) << 8 | (b << 3 | b >> 2);
+	memcpy(c, a->bg.px, W * H * 4);
+	const int wave = ms / 8 % 512, pulse = wave < 256 ? wave : 511 - wave;
+	glow_dot(c, 155, 295, 30 + pulse / 12, 60 + pulse / 2);
+	draw_balloon(c, 600 + (wave < 256 ? wave : 511 - wave) / 12, H + 60 - ms / 14 % (H + 220));
+	if (ms % 3100 < 120)
+		for (int y = ms / 7 % 600, end = y + 24; y < end; y++) {
+			memmove(c + y * W + 20, c + y * W, (W - 20) * 4);
 		}
-		memcpy(d + W, d, W * 4);
-	}
-	// olhos (no video: 272,170 e 348,164) acompanhando o zoom
-	const int eye[2][2] = { { 272, 170 }, { 348, 164 } };
-	for (int i = 0; i < 2; i++)
-		glow_dot(c, ((eye[i][0] - ox) * zoom / 256 + ox - 120) * 2, ((eye[i][1] - oy) * zoom / 256 + oy) * 2,
-			26 + breathe / 6, 70 + breathe / 2);
+}
+static void big_text_at(uint32_t *c, const Assets *a, int x, int y, uint32_t color, int k, const char *s)
+{
+    for (; *s; s++, x += 18 * k) {
+        const int ch = (unsigned char)*s - 32;
+        if (ch <= 0 || ch >= 96) continue;
+        for (int j = 0; j < 32 * k; j++)
+            for (int i = 0; i < 20 * k; i++)
+                if (x + i >= 0 && x + i < W && y + j >= 0 && y + j < H
+                    && a->font.px[(ch / 16 * 32 + j / k) * a->font.w + ch % 16 * 20 + i / k] >> 24 > 127)
+                    c[(y + j) * W + x + i] = color;
+    }
 }
 static void draw_library_menu(uint32_t *c, const Assets *a, const LibraryEntry *entries, int total, int selected, int ms)
 {
@@ -467,7 +476,7 @@ static void wrapped(uint32_t *c, const Assets *a, int x, int y, int cols, uint32
 }
 static void draw_loading(uint32_t *c, const Assets *a, const char *name)
 {
-    hub_background(c);
+    draw_video(c, a, 0);
     card(c, 240, 260, 800, 200, 24, 0xFF101850, 0xFF0C0C30, 255);
     text(c, a, 640 - 13 * 9, 300, 0xFF7AF0FF, "CARREGANDO...");
     text(c, a, 640 - (int)strlen(name) * 9, 380, 0xFFFFFFFF, name);
@@ -477,7 +486,7 @@ static void draw_selection_menu(uint32_t *c, const Assets *a, int worlds, int se
                                 const Config *cfg, int ms, const char *info,
                                 const char *message, const Scene *preview)
 {
-    hub_background(c);
+    draw_video(c, a, ms);
     const int count = worlds ? a->nworlds : a->count;
 
     static int last_mode = -1, last_sel = -1, slide_start, slide_dir;
@@ -498,7 +507,7 @@ static void draw_selection_menu(uint32_t *c, const Assets *a, int worlds, int se
     const int remaining = 200 - elapsed;
     const int slide = slide_dir * 160 * remaining * remaining / (200 * 200);
 
-    text(c, a, 66, 34, 0xFFFFFFFF, worlds ? "GABS HORROR 3D  /  CENARIOS" : "GABS HORROR 3D  /  MUSICAS");
+    text(c, a, 66, 34, 0xFFFFFFFF, worlds ? "GABS HORROR  /  CENARIOS" : "GABS HORROR  /  MUSICAS");
     char position[24];
     snprintf(position, sizeof position, "%d / %d", count ? sel + 1 : 0, count);
     text(c, a, 1214 - (int)strlen(position) * 18, 34, 0xFFFFFFFF, position);
@@ -550,7 +559,7 @@ static void draw_selection_menu(uint32_t *c, const Assets *a, int worlds, int se
         char settings[64];
         snprintf(settings, sizeof settings, "X GRAFICOS: %s", gfx_name[cfg->gfx]);
         text(c, a, 566, 552, 0xFFFFFFFF, settings);
-        text(c, a, 566, 592, 0xFFD0D8FF, "LB/RB: PAGINA   Y: 3D");
+        text(c, a, 566, 592, 0xFFD0D8FF, "LB/RB: PAGINA");
         text(c, a, 566, 628, 0xFFD0D8FF, "B: GERENCIAR    BACK: MENU");
     } else text(c, a, 226, 366, 0xFFFFFFFF, "NENHUMA FASE");
     if (message && *message) text(c, a, 66, 682, 0xFFFFE070, message);
@@ -560,8 +569,7 @@ static void draw_title_menu(uint32_t *c, const Assets *a, int ms, int selected, 
 {
     // Video original ao fundo, coberto pelo azul do hub.
     draw_video(c, a, ms);
-    for (int i = 0; i < W * H; i++) c[i] = 0xFF000000 | (((c[i] >> 2) & 0x3F3F3F) + 0x07286E); // tom azul barato
-    text(c, a, 66, 34, 0xFFFFFFFF, "GABS HORROR 3D");
+    text(c, a, 66, 34, 0xFFFFFFFF, "GABS HORROR");
     text(c, a, 1124, 34, 0xFFFFFFFF, "X360");
 
     if (page == 0) {
@@ -571,18 +579,14 @@ static void draw_title_menu(uint32_t *c, const Assets *a, int ms, int selected, 
             "EQUIPE E AGRADECIMENTOS", "ENCERRAR O JOGO"
         };
         const int active = selected >= 0 && selected < 4 ? selected : 0;
-        for (int i = 0, x = 66; i < 4; i++) {
-            const int focus = i == active;
-            const int y = focus ? 100 : 122, w = focus ? 200 : 164, h = focus ? 250 : 206;
-            if (focus) focus_card(c, x, y, w, h, ms);
-            card(c, x, y, w, h, 12, focus ? 0xFF2440B0 : 0xFF1C2C80, 0xFF14104A, 255);
-            text(c, a, x + (w - (int)strlen(options[i]) * 18) / 2, y + h / 2 - 16, 0xFFFFFFFF, options[i]);
-            x += w + 24;
+        big_text_at(c, a, 646, 90, 0xFFFF2A2A, 3, "GABS HORROR");
+        for (int i = 0; i < 4; i++) {
+            const int y = 200 + i * 100;
+            if (i == active) rect(c, 732, y - 6, 436, 84, 0xFFFF5050);
+            rect(c, 738, y, 424, 72, i == active ? 0xFFC0101A : 0xFF200608);
+            text(c, a, 950 - (int)strlen(options[i]) * 9, y + 20, 0xFFFFFFFF, options[i]);
         }
-        big_text(c, a, 420, 0xFFFFFFFF, 3, "GABS HORROR 3D");
-        big_text(c, a, 520, 0xFFB8E8FF, 1, "SOBREVIVA AO PESADELO");
-        card(c, 240, 586, 800, 58, 28, 0xFFFFFFFF, 0xFFFFFFFF, 40);
-        text(c, a, 640 - (int)strlen(hints[active]) * 9, 599, 0xFFFFFFFF, hints[active]);
+        text(c, a, 950 - (int)strlen(hints[active]) * 9, 610, 0xFFFFD040, hints[active]);
         text(c, a, 66, 676, 0xFFD0D8FF, "A: ABRIR   DIRECIONAL: NAVEGAR   B: SAIR");
     } else {
         card(c, 140, 120, 1000, 500, 24, 0xFF101850, 0xFF0C0C30, 225);

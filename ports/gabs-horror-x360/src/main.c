@@ -1,5 +1,6 @@
 // Gabs Horror 3D, Xbox 360: menu de musicas e jogo de ritmo.
 #include <pthread.h>
+#include <time.h>
 #include <dirent.h>
 #include "adpcm.h"
 #include "game.h"
@@ -29,6 +30,14 @@ static Scene menu_preview_scene;
 static int menu_preview_index = -2, menu_preview_mode = -1;
 static int world_ready;
 
+static int audio_open_ok;
+static unsigned audio_base, silent_base; // contadores no inicio da musica
+static void song_stats(XsdkAudioStats *st)
+{
+	xsdk_audio_stats(st);
+	st->played = st->played > audio_base ? st->played - audio_base : 0;
+	st->silent -= silent_base;
+}
 static void *feed(void *unused)
 {
 	(void)unused;
@@ -65,11 +74,18 @@ static const unsigned lane_mask[4] = { INPUT_GAMEPAD_DPAD_LEFT | INPUT_GAMEPAD_X
 static struct { int lane, time; } taps[64];
 static volatile unsigned tap_head, tap_tail;
 static volatile int tap_stop;
+static volatile int wall_ms = -1; // relogio reserva, usado so se o driver nao consumir audio
+static uint64_t clock_ms(void)
+{
+	struct timespec t;
+	clock_gettime(CLOCK_MONOTONIC, &t);
+	return (uint64_t)t.tv_sec * 1000 + t.tv_nsec / 1000000;
+}
 static int audio_ms(void)
 {
 	XsdkAudioStats st;
-	xsdk_audio_stats(&st);
-	return (int)((uint64_t)st.played * 16 / 3);
+	song_stats(&st);
+	return wall_ms >= 0 ? wall_ms : (int)((uint64_t)st.played * 16 / 3);
 }
 static void *read_taps(void *unused)
 {
@@ -280,43 +296,8 @@ static unsigned pad(void)
 }
 
 /* Efeitos curtos de interface: onda quadrada sintetizada, sem arquivo externo. */
-static void ui_tone(unsigned frequency, unsigned milliseconds)
-{
-	if (!frequency || !milliseconds || !NT_SUCCESS(xsdk_audio_open(2))) return;
-	const unsigned total = XSDK_AUDIO_RATE_HZ * milliseconds / 1000;
-	unsigned done = 0, queued = 0;
-	while (done < total) {
-		float *out;
-		if (!NT_SUCCESS(xsdk_audio_next_frame(100, &out))) break;
-		for (unsigned i = 0; i < XSDK_AUDIO_FRAME_SAMPLES; i++) {
-			const unsigned t = done + i;
-			float sample = 0.0f;
-			if (t < total) {
-				const unsigned period = XSDK_AUDIO_RATE_HZ / frequency;
-				const float envelope = t < 160 ? (float)t / 160.0f :
-					(total - t < 320 ? (float)(total - t) / 320.0f : 1.0f);
-				sample = ((t % period) < period / 2 ? 0.105f : -0.105f) * envelope;
-			}
-			out[XSDK_AUDIO_FRONT_LEFT * XSDK_AUDIO_FRAME_SAMPLES + i] = sample;
-			out[XSDK_AUDIO_FRONT_RIGHT * XSDK_AUDIO_FRAME_SAMPLES + i] = sample;
-			out[XSDK_AUDIO_CENTER * XSDK_AUDIO_FRAME_SAMPLES + i] = 0.0f;
-			out[XSDK_AUDIO_LOW_FREQUENCY * XSDK_AUDIO_FRAME_SAMPLES + i] = 0.0f;
-			out[XSDK_AUDIO_BACK_LEFT * XSDK_AUDIO_FRAME_SAMPLES + i] = 0.0f;
-			out[XSDK_AUDIO_BACK_RIGHT * XSDK_AUDIO_FRAME_SAMPLES + i] = 0.0f;
-		}
-		done += XSDK_AUDIO_FRAME_SAMPLES;
-		xsdk_audio_queue_frame();
-		queued++;
-	}
-	/* Aguarda os quadros do efeito serem consumidos antes de fechar o driver. */
-	for (unsigned wait = 0; wait < 30; wait++) {
-		XsdkAudioStats stats;
-		xsdk_audio_stats(&stats);
-		if (stats.played >= queued) break;
-		xsdk_thread_sleep(5);
-	}
-	xsdk_audio_close();
-}
+/* Sons de interface desligados: abrir e fechar o driver a cada toque e o suspeito do "AUDIO PARADO". */
+static void ui_tone(unsigned frequency, unsigned milliseconds) { (void)frequency; (void)milliseconds; }
 static void ui_move_sound(void) { ui_tone(660, 42); }
 static void ui_confirm_sound(void) { ui_tone(880, 55); }
 
@@ -417,7 +398,6 @@ static const char *play(const Song *s)
 	pthread_t thread;
 	int finished = 0;
 	stop = paused = ended = 0;
-	audio_queued = 0;
 	// contagem regressiva antes da musica
 	fx_reset();
 	fx_opt = cfg.opt;
@@ -436,7 +416,16 @@ static const char *play(const Song *s)
 		}
 		xsdk_thread_sleep(600);
 	}
-	if (!NT_SUCCESS(xsdk_audio_open(XSDK_AUDIO_FRAMES_AHEAD_MAX))) { result = "Falha no audio"; goto close_file; }
+	if (!audio_open_ok) { result = "Falha no audio"; goto close_file; }
+	{ // espera o resto da musica anterior sair da fila e zera o relogio
+		static unsigned total;
+		XsdkAudioStats st;
+		total = audio_base + audio_queued;
+		for (int w = 0; w < 100; w++) { xsdk_audio_stats(&st); if (st.played >= total) break; xsdk_thread_sleep(5); }
+		audio_base = total;
+		silent_base = st.silent;
+		audio_queued = 0;
+	}
 	if (pthread_create(&thread, 0, feed, 0)) { result = "Falha na thread"; goto close_audio; }
 	pthread_t input_thread;
 	tap_head = tap_tail = 0;
@@ -448,10 +437,19 @@ static const char *play(const Song *s)
 	XsdkAudioStats stats;
 	const char *rating = "";
 	int rating_until = 0, last = 0;
+	wall_ms = -1;
+	const uint64_t began = clock_ms();
+	uint64_t tick = began;
 	for (;;) {
-		xsdk_audio_stats(&stats);
+		song_stats(&stats);
+		const uint64_t t = clock_ms();
+		if (wall_ms < 0 && !paused && !stats.played && t - began > 1500) {
+			wall_ms = 0;
+			xsdk_log_write("audio parado: notas seguindo o relogio");
+		} else if (wall_ms >= 0 && !paused) wall_ms += (int)(t - tick);
+		tick = t;
 		// quadros tocados de 256 amostras a 48 kHz = 16/3 ms cada
-		const int now = (int)((uint64_t)stats.played * 16 / 3) - cfg.offset;
+		const int now = audio_ms() - cfg.offset;
 		INPUT_STATE camera_input = { 0 };
 		XamInputGetState(0, 0, &camera_input);
 		const unsigned b = camera_input.gamepad.buttons, hit = b & ~old;
@@ -541,11 +539,10 @@ static const char *play(const Song *s)
 	if (input_ok) pthread_join(input_thread, 0);
 	xsdk_log_write("desempenho %s: %d quadros em %d ms", s->name, frames, audio_ms());
 	/* diagnostico em gabs.log para "notas nao aparecem": relogio de audio x chart */
-	xsdk_audio_stats(&stats);
+	song_stats(&stats);
 	xsdk_log_write("musica %s: %d notas, primeira em %u ms, %u quadros tocados, %u na fila, %u silenciosos",
 		s->name, count, (unsigned)n[0].t, (unsigned)stats.played, audio_queued, (unsigned)stats.silent);
 close_audio:
-	xsdk_audio_close();
 close_file:
 	qt_on = 0;
 	qt_free(&qt);
@@ -613,6 +610,9 @@ int main(void)
 	if (width != W || height != H) return fail("Resolucao de video inesperada", width << 16 | height);
 	status = xsdk_texture_init(&frame, XSDK_FORMAT_A8R8G8B8, W, H, 1, true);
 	if (!NT_SUCCESS(status)) return fail("Falha na textura da tela", status);
+	// audio aberto uma vez e nunca fechado enquanto o jogo roda
+	audio_open_ok = NT_SUCCESS(xsdk_audio_open(XSDK_AUDIO_FRAMES_AHEAD_MAX));
+	xsdk_log_write("audio %s", audio_open_ok ? "ok" : "FALHOU");
 	world_ready = world_init();
 	if (!world_ready) xsdk_log_write("FAIL: shaders 3D; modo 3D desativado para evitar acesso a shaders invalidos");
 	int sel[2] = { 0 }, mode = 0, held_frames = 0;
@@ -676,11 +676,6 @@ title_menu:
 		if (held_frames > 14 && held_frames % 3 == 0) hit |= b & nav_mask;
 		const int count = mode ? assets.nworlds : assets.count;
 		if (hit & INPUT_GAMEPAD_BACK) { title_page = 0; goto title_menu; }
-		if (hit & INPUT_GAMEPAD_Y) {
-			if (!world_ready) message = "3D indisponivel: falha ao iniciar shaders";
-			else if (!assets.nworlds) message = "Nenhum cenario 3D catalogado: verifique data\\worlds.txt";
-			else { mode ^= 1; message = 0; continue; }
-		}
 		const Config before = cfg;
 		if (hit & INPUT_GAMEPAD_X) cfg.gfx = (cfg.gfx + 1) % 3;
 		if (count > 0 && (hit & INPUT_GAMEPAD_DPAD_LEFT)) sel[mode] = (sel[mode] + count - 1) % count;
