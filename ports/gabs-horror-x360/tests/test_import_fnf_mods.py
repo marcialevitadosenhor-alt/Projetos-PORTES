@@ -16,7 +16,7 @@ import import_fnf_mods as importer
 
 def make_ima_wav():
     block = bytes(256)
-    fmt = struct.pack("<HHIIHHH", 0x11, 2, 48000, 24000, 256, 4, 2) + struct.pack("<H", 505)
+    fmt = struct.pack("<HHIIHHH", 0x11, 2, 48000, 24000, 256, 4, 2) + struct.pack("<H", 249)
     chunks = b"fmt " + struct.pack("<I", len(fmt)) + fmt
     chunks += b"data" + struct.pack("<I", len(block)) + block
     body = b"WAVE" + chunks
