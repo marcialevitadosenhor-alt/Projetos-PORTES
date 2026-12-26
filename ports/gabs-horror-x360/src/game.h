@@ -19,23 +19,26 @@ typedef struct { Image title, load, bg, stage, note[4], rec[4], glow[4], special
 
 static uint32_t be32(const uint8_t *b) { return (uint32_t)b[0] << 24 | b[1] << 16 | b[2] << 8 | b[3]; }
 static char load_missing[64]; // ultimo arquivo que nao abriu ou veio cortado
+static uint32_t load_error_status; // 1=abertura, 2=cabecalho, 3=dimensoes, 4=memoria, 5=dados truncados, 6=arquivo de lista
 static int load_image(Image *im, const char *dir, const char *name)
 {
 	im->w = im->h = 0;
 	im->px = 0;
+	load_error_status = 0;
 	snprintf(load_missing, sizeof load_missing, "%s", name);
 	char path[128];
 	uint8_t h[8];
 	snprintf(path, sizeof path, "%s%s", dir, name);
 	FILE *f = fopen(path, "rb");
-	if (!f) { snprintf(load_missing, sizeof load_missing, "%s (nao abriu)", name); return 0; }
-	if (fread(h, 1, 8, f) != 8) goto fail;
+	if (!f) { load_error_status = 1; snprintf(load_missing, sizeof load_missing, "%s (nao abriu)", name); return 0; }
+	if (fread(h, 1, 8, f) != 8) { load_error_status = 2; goto fail; }
 	im->w = be32(h);
 	im->h = be32(h + 4);
-	if (im->w < 1 || im->w > W || im->h < 1 || im->h > H) goto fail;
-	size_t n = (size_t)im->w * im->h;
+	if (im->w < 1 || im->w > W || im->h < 1 || im->h > H) { load_error_status = 3; goto fail; }
+	size_t n = (size_t)im->w * (size_t)im->h;
 	im->px = malloc(n * 4);
-	if (!im->px || fread(im->px, 4, n, f) != n) goto fail;
+	if (!im->px) { load_error_status = 4; goto fail; }
+	if (fread(im->px, 1, n * 4, f) != n * 4) { load_error_status = 5; goto fail; }
 	for (size_t i = 0; i < n; i++) im->px[i] = be32((uint8_t *)&im->px[i]);
 	fclose(f);
 	return 1;
@@ -75,7 +78,7 @@ static int load_assets(Assets *a, const char *dir)
 	snprintf(load_missing, sizeof load_missing, "songs.txt");
 	snprintf(line, sizeof line, "%ssongs.txt", dir);
 	FILE *f = fopen(line, "rb");
-	if (!f) return 0;
+	if (!f) { load_error_status = 6; snprintf(load_missing, sizeof load_missing, "songs.txt (nao abriu)"); return 0; }
 	while (a->count < MAX_SONGS && fgets(line, sizeof line, f)) {
 		Song *s = &a->songs[a->count];
 		char world_file[17] = {0};
