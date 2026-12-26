@@ -24,7 +24,13 @@ def make_ima_wav():
 
 
 class ImporterTests(unittest.TestCase):
-    def test_runtime_wav_profile_is_checked_strictly(self):\n        good = make_ima_wav()\n        self.assertTrue(importer.valid_ima_adpcm_wav(good))\n        self.assertFalse(importer.valid_ima_adpcm_wav(b"RIFF" + bytes(1200)))\n        self.assertFalse(importer.valid_ima_adpcm_wav(good[:-1]))\n\n    def test_chart_conversion_maps_lanes_and_note_types(self):
+    def test_runtime_wav_profile_is_checked_strictly(self):
+        good = make_ima_wav()
+        self.assertTrue(importer.valid_ima_adpcm_wav(good))
+        self.assertFalse(importer.valid_ima_adpcm_wav(b"RIFF" + bytes(1200)))
+        self.assertFalse(importer.valid_ima_adpcm_wav(good[:-1]))
+
+    def test_chart_conversion_maps_lanes_and_note_types(self):
         source = {
             "song": {
                 "song": "Test Song",
