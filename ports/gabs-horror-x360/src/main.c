@@ -654,7 +654,7 @@ int main(void)
 	if (!load_assets(&assets, DATA_DIR)) {
 		static char why[96];
 		snprintf(why, sizeof why, "Arquivo faltando ou cortado: data\\%s", load_missing);
-		return fail(why, 0);
+		return fail(why, load_error_status);
 	}
 	load_folder_mods();
 	psych_scan("game:\\mods", assets.songs, &assets.count, MAX_SONGS); // mods soltos (Psych Engine)
