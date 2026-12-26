@@ -334,7 +334,13 @@ static const char *play(const Song *s)
 		if (n[i].len > p.max_hold_ms) p.max_hold_ms = n[i].len;
 	draw_menu(canvas, &assets, 0, (int)(s - assets.songs), &cfg, 0, "", "Carregando...");
 	show();
-	if (!load_scene(&scene, song_dir, s->scene)) xsdk_log_write("sem cena para %s", s->name);
+	if (s->scene >= 0) {
+		if (!load_scene(&scene, song_dir, s->scene))
+			xsdk_log_write("sem cena para %s", s->name);
+	} else {
+		/* Faixas de mods sem stage usam o palco padrao, sem falso erro de arquivo. */
+		free_scene(&scene);
+	}
 	WorldRuntime world = { 0 };
 	int world_loaded = 0;
 	if (s->world_file[0]) {
