@@ -563,8 +563,11 @@ title_menu:
 		if (held_frames > 14 && held_frames % 3 == 0) hit |= b & nav_mask;
 		const int count = mode ? assets.nworlds : assets.count;
 		if (hit & INPUT_GAMEPAD_BACK) { title_page = 0; goto title_menu; }
-		if (hit & INPUT_GAMEPAD_Y && assets.nworlds && world_ready) { mode ^= 1; message = 0; continue; }
-		if (hit & INPUT_GAMEPAD_Y && assets.nworlds && !world_ready) message = "3D indisponivel: falha ao iniciar shaders";
+		if (hit & INPUT_GAMEPAD_Y) {
+			if (!world_ready) message = "3D indisponivel: falha ao iniciar shaders";
+			else if (!assets.nworlds) message = "Nenhum cenario 3D catalogado: verifique data\\worlds.txt";
+			else { mode ^= 1; message = 0; continue; }
+		}
 		const Config before = cfg;
 		if (hit & INPUT_GAMEPAD_X) cfg.gfx = (cfg.gfx + 1) % 3;
 		if (count > 0 && (hit & INPUT_GAMEPAD_DPAD_LEFT)) sel[mode] = (sel[mode] + count - 1) % count;
