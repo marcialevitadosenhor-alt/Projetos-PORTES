@@ -9,12 +9,13 @@
 #define W 1280
 #define H 720
 typedef struct { int w, h; uint32_t *px; } Image;
-typedef struct { char name[48], audio[32], chart[48], world_file[16]; int scene; char dir[128]; } Song;
+#define MAX_SONGS 128
+typedef struct { char name[48], audio[32], chart[48], world_file[16]; int scene; char dir[128]; int psych; } Song;
 typedef struct { int x, y; Image im; } Frame;
 typedef struct { int n, fps; Frame *f; } Anim;
 typedef struct { Image bg; Anim anim[3][5]; int lane[3], start[3], until[3]; } Scene; // gf, oponente, jogador
 typedef struct { char name[48], file[16]; } World;
-typedef struct { Image title, load, bg, stage, note[4], rec[4], glow[4], special[4][4], font; uint16_t *video; int video_frames; Song songs[64]; int count; World worlds[64]; int nworlds; } Assets;
+typedef struct { Image title, load, bg, stage, note[4], rec[4], glow[4], special[4][4], font; uint16_t *video; int video_frames; Song songs[MAX_SONGS]; int count; World worlds[64]; int nworlds; } Assets;
 
 static uint32_t be32(const uint8_t *b) { return (uint32_t)b[0] << 24 | b[1] << 16 | b[2] << 8 | b[3]; }
 static char load_missing[64]; // ultimo arquivo que nao abriu ou veio cortado
@@ -75,7 +76,7 @@ static int load_assets(Assets *a, const char *dir)
 	snprintf(line, sizeof line, "%ssongs.txt", dir);
 	FILE *f = fopen(line, "rb");
 	if (!f) return 0;
-	while (a->count < 64 && fgets(line, sizeof line, f)) {
+	while (a->count < MAX_SONGS && fgets(line, sizeof line, f)) {
 		Song *s = &a->songs[a->count];
 		char world_file[17] = {0};
 		if (parse_song_line(line, s->name, s->audio, &s->scene, s->chart, world_file)) {

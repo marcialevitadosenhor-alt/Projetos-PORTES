@@ -101,3 +101,11 @@ Copie out/GabsHorror360 (gabs.xex + data/) para o console e abra gabs.xex. O log
 - Depois: fases 3D fora do pacote (sem convert_3d); 13 faixas Chara copiadas para data/ no topo do menu. Nao testado no console.
 - Erro no console "data\\stage.raw faltando": causa nao confirmada (arquivo integro no release 285). O jogo agora calcula o palco a partir de bg.raw e o erro diz o motivo.
 - v287: relogio de notas suavizado (audio_ms), faixa de notas sem blend, opcao de setas embaixo (A em OPCOES), fundos das faixas Chara (.bg). Falta: personagens/eventos da Chara, ler mods Psych direto no console, confirmar travamento resolvido (ver linha "desempenho" no gabs.log).
+
+## Colocar mods direto no console (sem recompilar)
+Copie o mod Psych Engine para `GabsHorror360\mods\NomeDoMod\` de forma que existam:
+- `mods\NomeDoMod\data\musica\musica-hard.json`
+- `mods\NomeDoMod\songs\musica\Inst.ogg` (e Voices.ogg, se houver)
+- opcional: `mods\NomeDoMod\data\musica\fundo.png`
+Aparece no menu como "MOD musica". Personagens, eventos, scripts Lua e notas especiais (fora Hurt) de mods soltos NAO sao executados.
+Fase de Natal e personagens da Chara: tools/extra_scenes.py. Fotos recortadas em assets/png.

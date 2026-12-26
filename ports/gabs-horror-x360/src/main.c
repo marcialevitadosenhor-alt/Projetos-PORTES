@@ -4,6 +4,7 @@
 #include <dirent.h>
 #include "adpcm.h"
 #include "game.h"
+#include "psych.h"
 #include "world.h"
 #include "qt_draw.h"
 #include "xsdk/audio.h"
@@ -19,6 +20,7 @@
 static uint32_t canvas[W * H] __attribute__((aligned(16)));
 static Assets assets;
 static Adpcm song;
+static int song_psych;
 static volatile int stop, paused, ended;
 static volatile unsigned audio_queued;
 static Scene scene;
@@ -49,10 +51,17 @@ static void *feed(void *unused)
 		memset(out, 0, XSDK_AUDIO_FRAME_FLOATS * sizeof *out);
 		int eof = 0;
 		for (int i = 0; i < XSDK_AUDIO_FRAME_SAMPLES; i++) {
-			int16_t s[2];
-			if (!adpcm_next(&song, s)) { eof = 1; break; }
-			out[XSDK_AUDIO_FRONT_LEFT * XSDK_AUDIO_FRAME_SAMPLES + i] = s[0] / 32768.0f;
-			out[XSDK_AUDIO_FRONT_RIGHT * XSDK_AUDIO_FRAME_SAMPLES + i] = s[1] / 32768.0f;
+			float v[2];
+			if (song_psych) {
+				if (!psych_next(v)) { eof = 1; break; }
+			} else {
+				int16_t s[2];
+				if (!adpcm_next(&song, s)) { eof = 1; break; }
+				v[0] = s[0] / 32768.0f;
+				v[1] = s[1] / 32768.0f;
+			}
+			out[XSDK_AUDIO_FRONT_LEFT * XSDK_AUDIO_FRAME_SAMPLES + i] = v[0];
+			out[XSDK_AUDIO_FRONT_RIGHT * XSDK_AUDIO_FRAME_SAMPLES + i] = v[1];
 		}
 		if (qt_on) /* sons dos ataques no ponto exato da musica */
 			qt_mix(&qt, audio_queued * XSDK_AUDIO_FRAME_SAMPLES, dodge_sounds,
@@ -128,13 +137,13 @@ static void *read_taps(void *unused)
 static XsdkTexture frame;
 #define CONFIG "hdd:\\gabs_horror_config.txt"
 #define LIBRARY_FILE "hdd:\\gabs_horror_biblioteca.txt"
-static Song all_songs[64];
-static LibraryEntry library_entries[64];
+static Song all_songs[MAX_SONGS];
+static LibraryEntry library_entries[MAX_SONGS];
 static int all_song_count, library_selected;
 static int library_original_index(const Song *song) { for (int i = 0; i < all_song_count; ++i) if (!strcmp(all_songs[i].name, song->name)) return i; return 0; }
 static void library_rebuild_assets(void) {
     assets.count = 0;
-    for (int i = 0; i < all_song_count; ++i) if (!library_entries[i].hidden && assets.count < 64) assets.songs[assets.count++] = all_songs[i];
+    for (int i = 0; i < all_song_count; ++i) if (!library_entries[i].hidden && assets.count < MAX_SONGS) assets.songs[assets.count++] = all_songs[i];
 }
 static int safe_mod_component(const char *s)
 {
@@ -181,7 +190,7 @@ static void load_folder_mods(void)
         xsdk_log_write("mods: pasta game:\\mods indisponivel; nenhum mod externo carregado");
         return;
     }
-    while ((category = readdir(root)) != NULL && assets.count < 64) {
+    while ((category = readdir(root)) != NULL && assets.count < MAX_SONGS) {
         char category_path[64], active_path[80];
         if (!safe_mod_component(category->d_name)) continue;
         categories_seen++;
@@ -194,7 +203,7 @@ static void load_folder_mods(void)
         void *active = opendir(active_path);
         struct dirent *mod;
         if (!active) continue;
-        while ((mod = readdir(active)) != NULL && assets.count < 64) {
+        while ((mod = readdir(active)) != NULL && assets.count < MAX_SONGS) {
             char mod_path[128], manifest[144], line[160];
             FILE *f;
             if (!safe_mod_component(mod->d_name)) continue;
@@ -210,7 +219,7 @@ static void load_folder_mods(void)
             f = fopen(manifest, "rb");
             if (!f) continue;
             manifests_seen++;
-            while (assets.count < 64 && fgets(line, sizeof line, f)) {
+            while (assets.count < MAX_SONGS && fgets(line, sizeof line, f)) {
                 Song candidate = {0};
                 char world_file[17] = {0};
                 int fields = parse_song_line(line, candidate.name, candidate.audio, &candidate.scene, candidate.chart, world_file);
@@ -250,7 +259,7 @@ static void library_init(void) {
     library_rebuild_assets();
 }
 static void library_restore_all(void) {
-    int previous[64];
+    int previous[MAX_SONGS];
     for (int i = 0; i < all_song_count; ++i) {
         previous[i] = library_entries[i].hidden;
         library_entries[i].hidden = 0;
@@ -342,7 +351,7 @@ static void refresh_menu_preview(int mode, int selected)
 }
 
 static int training;
-static int records[64];
+static int records[MAX_SONGS];
 #define RECORDS "hdd:\\gabs_horror_recordes.txt"
 static void load_records(void)
 {
@@ -372,10 +381,23 @@ static const char *play(const Song *s)
 	char path[192];
 	const char *song_dir = s->dir[0] ? s->dir : DATA_DIR;
 	int count = 0;
-	snprintf(path, sizeof path, "%s%s.chr", song_dir, s->chart[0] ? s->chart : s->name);
-	Note *n = load_chart(path, &count);
-	snprintf(path, sizeof path, "%s%s.wav", song_dir, s->audio);
-	if (!n || !adpcm_open(&song, path)) { free(n); return "Falha ao carregar musica"; }
+	Note *n;
+	song_psych = s->psych;
+	if (s->psych) { // mod solto na pasta: le o JSON e o OGG originais
+		char json[256];
+		snprintf(json, sizeof json, "%sdata\\%s\\%s.json", song_dir, s->audio, s->chart);
+		n = psych_chart(json, &count);
+		if (!n || !psych_audio_open(song_dir, s->audio)) {
+			xsdk_log_write("mod: falhou %s (%s)", json, n ? "Inst.ogg" : "chart");
+			free(n);
+			return "Falha ao carregar o mod";
+		}
+	} else {
+		snprintf(path, sizeof path, "%s%s.chr", song_dir, s->chart[0] ? s->chart : s->name);
+		n = load_chart(path, &count);
+		snprintf(path, sizeof path, "%s%s.wav", song_dir, s->audio);
+		if (!n || !adpcm_open(&song, path)) { free(n); return "Falha ao carregar musica"; }
+	}
 	const char *result = "Musica interrompida";
 	Play p;
 	play_init_song(&p, play_name_contains(s->name, "termination"));
@@ -401,7 +423,9 @@ static const char *play(const Song *s)
 		free_scene(&scene);
 		char bg_name[48];
 		snprintf(bg_name, sizeof bg_name, "%s.bg", s->audio); // fundo proprio da faixa de mod, se houver
-		if (load_image(&scene.bg, song_dir, bg_name) && (scene.bg.w != W || scene.bg.h != H)) free_scene(&scene);
+		if (s->psych) {
+			if ((scene.bg.px = psych_background(song_dir, s->audio))) { scene.bg.w = W; scene.bg.h = H; }
+		} else if (load_image(&scene.bg, song_dir, bg_name) && (scene.bg.w != W || scene.bg.h != H)) free_scene(&scene);
 	}
 	WorldRuntime world = { 0 };
 	int world_loaded = 0;
@@ -455,7 +479,10 @@ static const char *play(const Song *s)
 		silent_base = st.silent;
 		audio_queued = 0;
 	}
-	if (pthread_create(&thread, 0, feed, 0)) { result = "Falha na thread"; goto close_audio; }
+	pthread_attr_t attr; // o decodificador OGG usa bastante pilha
+	pthread_attr_init(&attr);
+	pthread_attr_setstacksize(&attr, 512 * 1024);
+	if (pthread_create(&thread, &attr, feed, 0)) { result = "Falha na thread"; goto close_audio; }
 	pthread_t input_thread;
 	tap_head = tap_tail = 0;
 	tap_stop = 0;
@@ -577,7 +604,9 @@ close_file:
 	qt_free(&qt);
 	qt_art_free(&qt_art);
 	if (world_loaded) world_free(&world);
-	fclose(song.f);
+	if (song.f) fclose(song.f);
+	song.f = 0;
+	psych_audio_close();
 	free(n);
 	if (finished) {
 		const int i = library_original_index(s), record = !training && finished == 2 && p.score > records[i];
@@ -628,6 +657,7 @@ int main(void)
 		return fail(why, 0);
 	}
 	load_folder_mods();
+	psych_scan("game:\\mods", assets.songs, &assets.count, MAX_SONGS); // mods soltos (Psych Engine)
 	xsdk_log_write("recursos ok: %d musicas (incluindo mods), %d cenas 3D", assets.count, assets.nworlds);
 	uint32_t width = 0, height = 0;
 	NTSTATUS status = xsdk_gpu_open();
