@@ -1,4 +1,5 @@
 // Cenas 3D (wN.scn, ver tools/convert_3d.py) na GPU Xenos, com camera livre.
+#include "xsdk/log.h"
 #include <math.h>
 #include "world_name.h"
 #include "gabs_shaders.h"
@@ -417,14 +418,14 @@ static int world_load(WorldRuntime *w, const char *dir, const char *file, int gf
 {
 	char path[128];
 	if (!w || !dir || !safe_world_filename(file)) return 0;
-	struct { char magic[4]; uint32_t ntex, nchunks; float cam[6]; } head;
+	struct { char magic[4]; uint32_t ntex, nchunks; float cam[6]; } head = { 0 };
 	XsdkTexture *tex = 0;
 	Chunk *chunks = 0;
 	uint32_t ntex = 0, nchunks = 0;
 	float *tri = 0;
 	snprintf(path, sizeof path, "%s%s", dir, file);
 	FILE *f = fopen(path, "rb");
-	if (!f) return 0;
+	if (!f) { xsdk_log_write("FAIL: fase 3D sem arquivo: %s", path); return 0; }
 	if (fread(&head, sizeof head, 1, f) != 1 || memcmp(head.magic, "SCN1", 4) || !head.ntex || !head.nchunks || head.ntex > 2048 || head.nchunks > 16384) goto fail;
 	tex = calloc(head.ntex, sizeof *tex);
 	chunks = calloc(head.nchunks, sizeof *chunks);
@@ -503,6 +504,8 @@ static int world_load(WorldRuntime *w, const char *dir, const char *file, int gf
 	fclose(f);
 	return 1;
 fail:
+	xsdk_log_write("FAIL: fase 3D %s: texturas %u/%u, malhas %u/%u", file, (unsigned)ntex, (unsigned)head.ntex,
+		(unsigned)nchunks, (unsigned)head.nchunks);
 	world_release_scene(chunks, nchunks, tex, ntex, tri, f);
 	return 0;
 }

@@ -57,8 +57,43 @@ static void *feed(void *unused)
 	return 0;
 }
 
-static XsdkTexture frame;
 static Config cfg = { 1, 1, 0, 0 };
+/* O desenho pode levar dezenas de ms por quadro. Uma linha so para o controle guarda cada
+   toque com o relogio do audio, para nenhuma nota se perder nem chegar atrasada. */
+static const unsigned lane_mask[4] = { INPUT_GAMEPAD_DPAD_LEFT | INPUT_GAMEPAD_X, INPUT_GAMEPAD_DPAD_DOWN | INPUT_GAMEPAD_A,
+	INPUT_GAMEPAD_DPAD_UP | INPUT_GAMEPAD_Y, INPUT_GAMEPAD_DPAD_RIGHT | INPUT_GAMEPAD_B };
+static struct { int lane, time; } taps[64];
+static volatile unsigned tap_head, tap_tail;
+static volatile int tap_stop;
+static int audio_ms(void)
+{
+	XsdkAudioStats st;
+	xsdk_audio_stats(&st);
+	return (int)((uint64_t)st.played * 16 / 3);
+}
+static void *read_taps(void *unused)
+{
+	(void)unused;
+	xsdk_thread_move(4);
+	INPUT_STATE in = { 0 };
+	unsigned old = XamInputGetState(0, 0, &in) == ERROR_SUCCESS ? in.gamepad.buttons : 0;
+	while (!tap_stop) {
+		if (XamInputGetState(0, 0, &in) == ERROR_SUCCESS) {
+			const unsigned b = in.gamepad.buttons, hit = b & ~old;
+			old = b;
+			for (int l = 0; !paused && l < 4; l++)
+				if ((hit & lane_mask[l]) && tap_head - tap_tail < 64) {
+					taps[tap_head % 64].lane = l;
+					taps[tap_head % 64].time = audio_ms() - cfg.offset;
+					__sync_synchronize();
+					tap_head++;
+				}
+		}
+		xsdk_thread_sleep(4);
+	}
+	return 0;
+}
+static XsdkTexture frame;
 #define CONFIG "hdd:\\gabs_horror_config.txt"
 #define LIBRARY_FILE "hdd:\\gabs_horror_biblioteca.txt"
 static Song all_songs[64];
@@ -288,6 +323,14 @@ static void ui_confirm_sound(void) { ui_tone(880, 55); }
 static void refresh_menu_preview(int mode, int selected)
 {
     if (menu_preview_mode == mode && menu_preview_index == selected) return;
+    // So le a previa do disco quando a escolha para: passar rapido pelos cartoes nao trava.
+    static int wanted_mode = -1, wanted = -1, still;
+    if (wanted_mode != mode || wanted != selected) {
+        wanted_mode = mode; wanted = selected; still = 0;
+        free_scene(&menu_preview_scene);
+        menu_preview_mode = -1;
+    }
+    if (++still < 8) return;
     menu_preview_mode = mode;
     menu_preview_index = selected;
     free_scene(&menu_preview_scene);
@@ -341,7 +384,7 @@ static const char *play(const Song *s)
 	// Calcula uma vez a maior duracao de hold para limitar os scans ao trecho ativo.
 	for (int i = 0; i < count; i++)
 		if (n[i].len > p.max_hold_ms) p.max_hold_ms = n[i].len;
-	draw_menu(canvas, &assets, 0, (int)(s - assets.songs), &cfg, 0, "", "Carregando...");
+	draw_loading(canvas, &assets, s->name);
 	show();
 	if (s->scene >= 0) {
 		if (!load_scene(&scene, song_dir, s->scene))
@@ -395,6 +438,11 @@ static const char *play(const Song *s)
 	}
 	if (!NT_SUCCESS(xsdk_audio_open(XSDK_AUDIO_FRAMES_AHEAD_MAX))) { result = "Falha no audio"; goto close_file; }
 	if (pthread_create(&thread, 0, feed, 0)) { result = "Falha na thread"; goto close_audio; }
+	pthread_t input_thread;
+	tap_head = tap_tail = 0;
+	tap_stop = 0;
+	const int input_ok = !pthread_create(&input_thread, 0, read_taps, 0);
+	int frames = 0;
 	int choice = 0, stalled = 0;
 	unsigned old = pad();
 	XsdkAudioStats stats;
@@ -427,15 +475,20 @@ static const char *play(const Song *s)
 			}
 		}
 		// esquerda, baixo, cima, direita: direcional ou X, A, Y, B
-		const unsigned mask[4] = { INPUT_GAMEPAD_DPAD_LEFT | INPUT_GAMEPAD_X, INPUT_GAMEPAD_DPAD_DOWN | INPUT_GAMEPAD_A,
-			INPUT_GAMEPAD_DPAD_UP | INPUT_GAMEPAD_Y, INPUT_GAMEPAD_DPAD_RIGHT | INPUT_GAMEPAD_B };
 		unsigned held = 0;
-		for (int l = 0; l < 4; l++) {
-			if (b & mask[l]) held |= 1u << l;
-			if (!paused && hit & mask[l]) {
-				const char *r = press(&p, n, count, l, now);
-				if (r) { rating = r; rating_until = now + 400; if (*r != 'E' || r[1] != 'V') fx_hit(l, now, *r == 'P'); if (p.last_note_kind != NOTE_NO_ANIM) sing(&scene, 2, l, now, 0); }
-			}
+		for (int l = 0; l < 4; l++)
+			if (b & lane_mask[l]) held |= 1u << l;
+		++frames;
+		// toques guardados pela linha do controle (sem ela, usa a leitura do quadro)
+		for (int l = 0; !input_ok && !paused && l < 4; l++)
+			if ((hit & lane_mask[l]) && tap_head - tap_tail < 64) { taps[tap_head % 64].lane = l; taps[tap_head++ % 64].time = now; }
+		while (tap_tail != tap_head) {
+			__sync_synchronize();
+			const int l = taps[tap_tail % 64].lane, when = taps[tap_tail % 64].time;
+			tap_tail++;
+			if (paused) continue;
+			const char *r = press(&p, n, count, l, when);
+			if (r) { rating = r; rating_until = now + 400; if (*r != 'E' || r[1] != 'V') fx_hit(l, now, *r == 'P'); if (p.last_note_kind != NOTE_NO_ANIM) sing(&scene, 2, l, now, 0); }
 		}
 		if (!paused) {
 			hold(&p, n, count, held, now, now - last);
@@ -484,6 +537,9 @@ static const char *play(const Song *s)
 	}
 	stop = 1;
 	pthread_join(thread, 0);
+	tap_stop = 1;
+	if (input_ok) pthread_join(input_thread, 0);
+	xsdk_log_write("desempenho %s: %d quadros em %d ms", s->name, frames, audio_ms());
 	/* diagnostico em gabs.log para "notas nao aparecem": relogio de audio x chart */
 	xsdk_audio_stats(&stats);
 	xsdk_log_write("musica %s: %d notas, primeira em %u ms, %u quadros tocados, %u na fila, %u silenciosos",
@@ -638,7 +694,7 @@ title_menu:
 		if (count > 0 && (hit & INPUT_GAMEPAD_DPAD_DOWN)) sel[mode] = (sel[mode] + 1) % count;
 		if (count > 0 && (hit & INPUT_GAMEPAD_A)) {
 			if (mode) {
-				draw_menu(canvas, &assets, mode, sel[mode], &cfg, 0, "", "Carregando...");
+				draw_loading(canvas, &assets, assets.worlds[sel[mode]].name);
 				show();
 				message = explore(DATA_DIR, assets.worlds[sel[mode]].file, cfg.gfx, cfg.opt);
 			} else {

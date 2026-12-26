@@ -403,45 +403,6 @@ static void draw_library_menu(uint32_t *c, const Assets *a, const LibraryEntry *
     text(c, a, 270, 612, 0xFFFFD040, line);
     text(c, a, 270, 646, 0xFFFFFFFF, "B: FECHAR");
 }
-static void draw_menu(uint32_t *c, const Assets *a, int worlds, int sel, const Config *cfg, int ms, const char *info, const char *message)
-{
-	draw_video(c, a, ms);
-	rect(c, 672, 56, 568, 656, 0xFF9A0C0C);
-	rect(c, 676, 60, 560, 648, 0xFF140406);
-	text(c, a, 706, 80, 0xFFFF2A2A, worlds ? "CENARIOS E MODELOS 3D" : "GABS HORROR 3D  UPDATE 2.0");
-	text(c, a, 706, 108, 0xFFFFD040, info);
-	const int count = worlds ? a->nworlds : a->count;
-	for (int i = sel / 12 * 12; i < count && i < sel / 12 * 12 + 12; i++)
-	{
-		const int is_mod = !worlds && !strncmp(a->songs[i].audio, "fnf-", 4);
-		char name[29];
-		snprintf(name, sizeof name, "%s", worlds ? a->worlds[i].name : a->songs[i].name);
-		const int y = 140 + i % 12 * 38;
-		if (i == sel) {
-			rect(c, 684, y - 3, 544, 36, is_mod ? 0xFF39204F : 0xFFC0101A);
-			rect(c, 684, y - 3, 10, 36, is_mod ? 0xFFFF70D0 : 0xFFFF5050);
-		}
-		if (is_mod) {
-			// Identidade visual exclusiva dos mods FNF: selo, sombra e tipografia reforcada.
-			rect(c, 698, y + 2, 66, 27, i == sel ? 0xFFB52A83 : 0xFF542044);
-			text(c, a, 706, y + 1, 0xFFFFFFFF, "FNF");
-			text(c, a, 780, y + 2, 0xFF4A1738, name);
-			text(c, a, 779, y + 1, i == sel ? 0xFFFFD8F2 : 0xFFFF91D8, name);
-		} else {
-			text(c, a, 706, y, i == sel ? 0xFFFFFFFF : 0xFFC8A8A8, name);
-		}
-	}
-	char help[30];
-	snprintf(help, sizeof help, "%s", message);
-	char line[48];
-	text(c, a, 696, 596, 0xFFA0A0A0, help);
-	snprintf(line, sizeof line, "X GRAFICOS: %s", gfx_name[cfg->gfx]);
-	text(c, a, 696, 626, 0xFFFF6060, line);
-	snprintf(line, sizeof line, "<> OTIMIZACAO: %s", opt_name[cfg->opt]);
-	text(c, a, 696, 652, 0xFFFF6060, line);
-	snprintf(line, sizeof line, "R3 ATRASO DO AUDIO: %d ms", cfg->offset);
-	text(c, a, 40, 670, 0xFFC0C0C0, line);
-}
 static void blend(uint32_t *c, int x, int y, int w, int h, uint32_t color, unsigned a);
 /* Menu no estilo de console atual: degrade azul, fileira de cartoes e foco ciano.
    O fundo e calculado uma vez; por quadro so os cartoes e textos sao desenhados. */
@@ -476,7 +437,11 @@ static void card(uint32_t *c, int x, int y, int w, int h, int r, uint32_t top, u
         int inset = 0;
         const int dy = j < r ? r - j : j >= h - r ? j - (h - r - 1) : 0;
         if (dy) while (inset < r && (r - inset) * (r - inset) + dy * dy > r * r) inset++;
-        blend(c, x + inset, y + j, w - 2 * inset, 1, mix(top, bottom, j * 256 / h), alpha);
+        const uint32_t color = mix(top, bottom, j * 256 / h);
+        if (alpha < 255) { blend(c, x + inset, y + j, w - 2 * inset, 1, color, alpha); continue; }
+        if (y + j < 0 || y + j >= H) continue; // opaco: escreve direto, sem misturar
+        const int x0 = x + inset < 0 ? 0 : x + inset, x1 = x + w - inset > W ? W : x + w - inset;
+        for (int i = x0; i < x1; i++) c[(y + j) * W + i] = color;
     }
 }
 static void focus_card(uint32_t *c, int x, int y, int w, int h, int ms)
@@ -500,6 +465,14 @@ static void wrapped(uint32_t *c, const Assets *a, int x, int y, int cols, uint32
         while (*s == ' ') s++;
     }
 }
+static void draw_loading(uint32_t *c, const Assets *a, const char *name)
+{
+    hub_background(c);
+    card(c, 240, 260, 800, 200, 24, 0xFF101850, 0xFF0C0C30, 255);
+    text(c, a, 640 - 13 * 9, 300, 0xFF7AF0FF, "CARREGANDO...");
+    text(c, a, 640 - (int)strlen(name) * 9, 380, 0xFFFFFFFF, name);
+}
+
 static void draw_selection_menu(uint32_t *c, const Assets *a, int worlds, int sel,
                                 const Config *cfg, int ms, const char *info,
                                 const char *message, const Scene *preview)
@@ -556,11 +529,18 @@ static void draw_selection_menu(uint32_t *c, const Assets *a, int worlds, int se
         // Previa do cenario reduzida a 1/3, dentro de um painel.
         card(c, 66, 418, 436, 250, 16, 0xFF000000, 0xFF000000, 120);
         if (preview && preview->bg.px) {
-            static uint32_t full[W * H];
-            memcpy(full, preview->bg.px, sizeof full);
-            draw_chars(full, preview, ms);
-            for (int y = 0; y < 240; y++)
-                for (int x = 0; x < 426; x++) c[(423 + y) * W + 71 + x] = full[y * 3 * W + x * 3] | 0xFF000000;
+            // A miniatura so e refeita quando a previa muda.
+            static uint32_t full[W * H], thumb[426 * 240];
+            static const uint32_t *shown;
+            static int shown_sel = -1, shown_mode = -1;
+            if (shown != preview->bg.px || shown_sel != sel || shown_mode != worlds) {
+                memcpy(full, preview->bg.px, sizeof full);
+                draw_chars(full, preview, ms);
+                for (int y = 0; y < 240; y++)
+                    for (int x = 0; x < 426; x++) thumb[y * 426 + x] = full[y * 3 * W + x * 3] | 0xFF000000;
+                shown = preview->bg.px; shown_sel = sel; shown_mode = worlds;
+            }
+            for (int y = 0; y < 240; y++) memcpy(c + (423 + y) * W + 71, thumb + y * 426, 426 * 4);
         } else text(c, a, 122, 527, 0xFFB8C8F0, "SEM PREVIA VISUAL");
 
         card(c, 534, 418, 680, 64, 30, 0xFFFFFFFF, 0xFFFFFFFF, 46);
@@ -580,8 +560,7 @@ static void draw_title_menu(uint32_t *c, const Assets *a, int ms, int selected, 
 {
     // Video original ao fundo, coberto pelo azul do hub.
     draw_video(c, a, ms);
-    blend(c, 0, 0, W, H, 0xFF0A3AA8, 168);
-    blend(c, 0, 380, W, 340, 0xFF12104A, 120);
+    for (int i = 0; i < W * H; i++) c[i] = 0xFF000000 | (((c[i] >> 2) & 0x3F3F3F) + 0x07286E); // tom azul barato
     text(c, a, 66, 34, 0xFFFFFFFF, "GABS HORROR 3D");
     text(c, a, 1124, 34, 0xFFFFFFFF, "X360");
 
