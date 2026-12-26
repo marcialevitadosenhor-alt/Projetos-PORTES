@@ -16,4 +16,4 @@ cp build/gabs.xex out/GabsHorror360/
 python3 tools/convert_ui.py "$1" out/GabsHorror360/data
 python3 tools/convert_songs.py "$1" out/GabsHorror360/data
 python3 tools/convert_scenes.py "$1" out/GabsHorror360/data
-python3 tools/convert_3d.py "$1" out/GabsHorror360/data
+[ -z "$CHARA" ] || python3 tools/convert_chara.py "$CHARA" out/GabsHorror360/data

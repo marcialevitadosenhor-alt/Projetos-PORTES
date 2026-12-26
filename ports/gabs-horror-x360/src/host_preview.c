@@ -22,7 +22,7 @@ int main(int argc, char **argv)
 	if (strstr(argv[2], "menu")) return 1;
 	static uint32_t m[W * H];
 	Config cf = { 1, 1, 0 };
-	draw_menu(m, &a, 0, 3, &cf, 2000, "RECORDE:0", "A:jogar Y:3D BACK:sair");
+	draw_menu(m, &a, 0, 3, &cf, 2000, "RECORDE:0", "A:jogar  BACK:sair");
 	FILE *mf = fopen("/tmp/menu.ppm", "wb");
 	fprintf(mf, "P6 %d %d 255\n", W, H);
 	for (int i = 0; i < W * H; i++) { uint8_t q[3] = { m[i] >> 16, m[i] >> 8, m[i] }; fwrite(q, 1, 3, mf); }

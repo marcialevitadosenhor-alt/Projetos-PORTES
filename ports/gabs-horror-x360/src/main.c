@@ -1,5 +1,6 @@
 // Gabs Horror 3D, Xbox 360: menu de musicas e jogo de ritmo.
 #include <pthread.h>
+#include <time.h>
 #include "adpcm.h"
 #include "game.h"
 #include "world.h"
@@ -42,6 +43,12 @@ static void *feed(void *unused)
 static XsdkTexture frame;
 static Config cfg = { 1, 1, 0 };
 #define CONFIG "game:\\config.txt"
+static int clock_ms(void)
+{
+	struct timespec t;
+	clock_gettime(CLOCK_MONOTONIC, &t);
+	return (int)((uint64_t)t.tv_sec * 1000 + t.tv_nsec / 1000000);
+}
 static void load_config(void)
 {
 	FILE *f = fopen(CONFIG, "rb");
@@ -134,11 +141,18 @@ static const char *play(const Song *s)
 	unsigned old = pad();
 	XsdkAudioStats stats;
 	const char *rating = "";
+	const int began = clock_ms();
+	int silent_mode = 0;
 	int rating_until = 0, last = 0;
 	for (;;) {
 		xsdk_audio_stats(&stats);
 		// quadros tocados de 256 amostras a 48 kHz = 16/3 ms cada
-		const int now = (int)((uint64_t)stats.played * 16 / 3) - cfg.offset;
+		// se o driver nao consumir audio, as notas andam pelo relogio em vez de travar
+		if (!stats.played && clock_ms() - began > 1500) {
+			if (!silent_mode) xsdk_log_write("audio parado: usando relogio");
+			silent_mode = 1;
+		}
+		const int now = (silent_mode ? clock_ms() - began - 1500 : (int)((uint64_t)stats.played * 16 / 3)) - cfg.offset;
 		const unsigned b = pad(), hit = b & ~old;
 		old = b;
 		if (hit & INPUT_GAMEPAD_BACK) break;
@@ -266,7 +280,6 @@ int main(void)
 		if (held_frames > 14 && held_frames % 3 == 0) hit |= b & (INPUT_GAMEPAD_DPAD_UP | INPUT_GAMEPAD_DPAD_DOWN);
 		const int count = mode ? assets.nworlds : assets.count;
 		if (hit & INPUT_GAMEPAD_BACK) break;
-		if (hit & INPUT_GAMEPAD_Y && assets.nworlds) { mode ^= 1; message = 0; continue; }
 		const Config before = cfg;
 		if (hit & INPUT_GAMEPAD_X) cfg.gfx = (cfg.gfx + 1) % 3;
 		if (hit & INPUT_GAMEPAD_DPAD_LEFT) cfg.opt = (cfg.opt + 3) % 4;
@@ -291,7 +304,7 @@ int main(void)
 		char info[40] = "LB/RB: pagina";
 		if (!mode) snprintf(info, sizeof info, "RECORDE:%d %s", records[sel[0]], training ? "[TREINO]" : "START:treino");
 		draw_menu(canvas, &assets, mode, sel[mode], &cfg, (int)(++ticks * 33), info, message ? message
-			: mode ? "A:abrir Y:musicas BACK:sair" : "A:jogar Y:3D BACK:sair");
+			: mode ? "A:abrir Y:musicas BACK:sair" : "A:jogar  BACK:sair");
 		if (!show()) break;
 	}
 	xsdk_present_close();

@@ -10,6 +10,7 @@ static int adpcm_open(Adpcm *a, const char *path)
 	uint8_t h[32];
 	memset(a, 0, sizeof *a);
 	if (!(a->f = fopen(path, "rb"))) return 0;
+	setvbuf(a->f, 0, _IOFBF, 256 * 1024); // menos idas ao disco: audio sem engasgo
 	if (fread(h, 1, 12, a->f) != 12 || memcmp(h, "RIFF", 4)) goto fail;
 	while (fread(h, 1, 8, a->f) == 8) {
 		uint32_t size = le32(h + 4);

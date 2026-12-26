@@ -13,6 +13,12 @@ Original: GDevelop (JavaScript, PixiJS/Three.js) em Electron. Nao ha codigo nati
 - Danos (multiplicador de perda 1): Suicide 2,75%, Muddle 3,5% e -10 pontos, Hurt 15% (2,4% em Termination). Majin e nota normal.
 - Teste: `cc src/rules_test.c -o /tmp/rules && /tmp/rules`; robo (`src/host_test.c`) completou os 32 charts.
 
+## 26/12/2026
+- Menu Pennywise (assets/menu_bg.jpg) animado: olho, balao, falha de TV. Video antigo do menu fora do build.
+- 11 musicas do mod VS Fanon Chara (tools/convert_chara.py); notas empilhadas removidas. Sem personagens nem eventos do mod.
+- Textos e modo 3D fora do menu. Leitura de audio com buffer; relogio reserva se o driver de audio nao consumir.
+- Relato do testador (notas/audio nao tocam): causa NAO confirmada; testar e enviar gabs.log.
+
 ## Onde parou / proximos passos
 - Testar no console a ultima release (nada foi testado em hardware ate agora).
 - Multiplicador de perda por dificuldade/evento (`LossMultiplier`, eventos `newLossMultiplier` no `code12.js`): o port usa sempre 1.

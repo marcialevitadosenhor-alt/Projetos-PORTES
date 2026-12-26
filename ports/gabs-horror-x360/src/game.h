@@ -260,40 +260,38 @@ static void glow_dot(uint32_t *c, int cx, int cy, int radius, int power)
 			c[y * W + x] = (v & 0xFF00FFFF) | (uint32_t)(r > 255 ? 255 : r) << 16;
 		}
 }
-static void draw_video(uint32_t *c, const Assets *a, int ms)
+// Menu Pennywise: fundo pronto (copia rapida) + olho pulsando, balao subindo e falha de TV.
+static void draw_balloon(uint32_t *c, int cx, int cy)
 {
-	if (!a->video_frames) { memcpy(c, a->bg.px, W * H * 4); return; }
-	const uint16_t *s = a->video + (size_t)(ms / 66 % a->video_frames) * 640 * 360;
-	const int wave = ms / 8 % 512, breathe = wave < 256 ? wave : 511 - wave; // 0..255 em ~4 s
-	const int zoom = 256 + breathe / 6;                                       // ate 1,17x
-	const int ox = 310, oy = 167; // centro entre os olhos no video
-	const int glitch = ms % 2600 < 140 ? (ms / 33 * 97) % 330 : -100;
-	static int sx[640];
-	for (int x = 0; x < 640; x++) sx[x] = ox + ((x + 120 - ox) * 256) / zoom;
-	for (int y = 0; y < 360; y++) {
-		const int sy = oy + ((y - oy) * 256) / zoom;
-		const uint16_t *row = s + (sy < 0 ? 0 : sy > 359 ? 359 : sy) * 640;
-		const int shift = y >= glitch && y < glitch + 26 ? 18 : 0;
-		uint32_t *d = c + y * 2 * W;
-		for (int x = 0; x < 640; x++) {
-			const int from = sx[x] + shift;
-			const uint32_t v = from >= 0 && from < 640 ? row[from] : 0, r = v >> 11, g = v >> 5 & 63, b = v & 31;
-			d[x * 2] = d[x * 2 + 1] = 0xFF000000 | (r << 3 | r >> 2) << 16 | (g << 2 | g >> 4) << 8 | (b << 3 | b >> 2);
+	for (int y = -44; y <= 44; y++)
+		for (int x = -34; x <= 34; x++) {
+			const int d = x * x * 44 * 44 + y * y * 34 * 34, px = cx + x, py = cy + y;
+			if (d > 34 * 34 * 44 * 44 || px < 0 || px >= W || py < 0 || py >= H) continue;
+			const int light = (x + 12) * (x + 12) + (y + 18) * (y + 18) < 60;
+			c[py * W + px] = light ? 0xFFFFB0B0 : d > 34 * 34 * 44 * 44 / 10 * 7 ? 0xFF700808 : 0xFFC01018;
 		}
-		memcpy(d + W, d, W * 4);
+	for (int y = 45; y < 140; y++) {
+		const int px = cx + ((y / 16) & 1 ? 2 : -2), py = cy + y;
+		if (px >= 0 && px < W && py >= 0 && py < H) c[py * W + px] = 0xFFB0B0B0;
 	}
-	// olhos (no video: 272,170 e 348,164) acompanhando o zoom
-	const int eye[2][2] = { { 272, 170 }, { 348, 164 } };
-	for (int i = 0; i < 2; i++)
-		glow_dot(c, ((eye[i][0] - ox) * zoom / 256 + ox - 120) * 2, ((eye[i][1] - oy) * zoom / 256 + oy) * 2,
-			26 + breathe / 6, 70 + breathe / 2);
+}
+static void draw_backdrop(uint32_t *c, const Assets *a, int ms)
+{
+	memcpy(c, a->bg.px, W * H * 4);
+	const int wave = ms / 8 % 512, pulse = wave < 256 ? wave : 511 - wave;
+	glow_dot(c, 155, 295, 30 + pulse / 12, 60 + pulse / 2);
+	draw_balloon(c, 600 + (wave < 256 ? wave : 511 - wave) / 12, H + 60 - ms / 14 % (H + 220));
+	if (ms % 3100 < 120)
+		for (int y = ms / 7 % 600, end = y + 24; y < end; y++) {
+			memmove(c + y * W + 20, c + y * W, (W - 20) * 4);
+		}
 }
 static void draw_menu(uint32_t *c, const Assets *a, int worlds, int sel, const Config *cfg, int ms, const char *info, const char *message)
 {
-	draw_video(c, a, ms);
+	draw_backdrop(c, a, ms);
 	rect(c, 672, 56, 568, 656, 0xFF9A0C0C);
 	rect(c, 676, 60, 560, 648, 0xFF140406);
-	text(c, a, 706, 80, 0xFFFF2A2A, worlds ? "CENARIOS E MODELOS 3D" : "GABS HORROR 3D  UPDATE 2.0");
+	text(c, a, 706, 80, 0xFFFF2A2A, worlds ? "CENARIOS" : "GABS HORROR");
 	text(c, a, 706, 108, 0xFFFFD040, info);
 	const int count = worlds ? a->nworlds : a->count;
 	for (int i = sel / 12 * 12; i < count && i < sel / 12 * 12 + 12; i++)
@@ -311,8 +309,6 @@ static void draw_menu(uint32_t *c, const Assets *a, int worlds, int sel, const C
 	snprintf(help, sizeof help, "%s", message);
 	char line[48];
 	text(c, a, 696, 596, 0xFFA0A0A0, help);
-	snprintf(line, sizeof line, "X GRAFICOS: %s", gfx_name[cfg->gfx]);
-	text(c, a, 696, 626, 0xFFFF6060, line);
 	snprintf(line, sizeof line, "<> OTIMIZACAO: %s", opt_name[cfg->opt]);
 	text(c, a, 696, 652, 0xFFFF6060, line);
 	snprintf(line, sizeof line, "R3 ATRASO DO AUDIO: %d ms", cfg->offset);
