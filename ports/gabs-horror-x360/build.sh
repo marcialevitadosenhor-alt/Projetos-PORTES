@@ -8,6 +8,8 @@ rm -rf out/GabsHorror360
 mkdir -p build
 cc -std=c11 -O2 -Wall -Wextra -Werror src/library_test.c -o build/library_test
 build/library_test
+cc -std=c11 -O2 -Wall -Wextra -Werror src/manifest_test.c -o build/manifest_test
+build/manifest_test
 TC=${3:-$HOME/xsdk-gcc}
 make -C "$2" -j"$(nproc)" TOOLCHAIN="$TC/bin/powerpc-xsdk-elf-" build/libxsdk.a
 make -C "$2" -j"$(nproc)" TOOLCHAIN="$TC/bin/powerpc-xsdk-elf-" build/host/libxsc.so

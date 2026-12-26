@@ -5,6 +5,7 @@
 #include "rhythm.h"
 #include "library.h"
 #include "world_name.h"
+#include "manifest.h"
 #define W 1280
 #define H 720
 typedef struct { int w, h; uint32_t *px; } Image;
@@ -68,11 +69,8 @@ static int load_assets(Assets *a, const char *dir)
 	while (a->count < 64 && fgets(line, sizeof line, f)) {
 		Song *s = &a->songs[a->count];
 		char world_file[17] = {0};
-		int fields = sscanf(line, "%47[^|]|%31[^|]|%d|%47[^|]|%16[^\r\n]",
-			s->name, s->audio, &s->scene, s->chart, world_file);
-		if (fields >= 3 && (fields < 5 || safe_world_filename(world_file))) {
-			if (fields < 4) snprintf(s->chart, sizeof s->chart, "%s", s->name);
-			if (fields == 5) snprintf(s->world_file, sizeof s->world_file, "%s", world_file);
+		if (parse_song_line(line, s->name, s->audio, &s->scene, s->chart, world_file)) {
+			if (world_file[0]) snprintf(s->world_file, sizeof s->world_file, "%s", world_file);
 			snprintf(s->dir, sizeof s->dir, "%s", dir);
 			a->count++;
 		}
@@ -82,9 +80,12 @@ static int load_assets(Assets *a, const char *dir)
 	f = fopen(line, "rb");
 	while (f && a->nworlds < 64 && fgets(line, sizeof line, f)) {
 		World candidate = { 0 };
-		if (sscanf(line, "%47[^|]|%15[^\\r\\n]", candidate.name, candidate.file) == 2 &&
-		    candidate.name[0] && safe_world_filename(candidate.file))
+		/* le num buffer maior para rejeitar (e nao truncar) nomes longos */
+		char file[17] = {0};
+		if (parse_world_line(line, candidate.name, file)) {
+			snprintf(candidate.file, sizeof candidate.file, "%s", file);
 			a->worlds[a->nworlds++] = candidate;
+		}
 	}
 	if (f) fclose(f);
 	// fundo animado do menu inteiro na RAM (opcional)
