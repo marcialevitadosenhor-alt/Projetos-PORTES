@@ -97,3 +97,4 @@ print("Fundos da Chara:", done)
 assert done >= 10, "faltaram fundos da Chara"
 PY
 fi
+python3 tools/extra_scenes.py out/GabsHorror360/data "${GABS_FNF_CHARA_ZIP:-}"

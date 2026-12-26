@@ -382,7 +382,15 @@ static const char *play(const Song *s)
 	// Calcula uma vez a maior duracao de hold para limitar os scans ao trecho ativo.
 	for (int i = 0; i < count; i++)
 		if (n[i].len > p.max_hold_ms) p.max_hold_ms = n[i].len;
-	draw_loading(canvas, &assets, s->name);
+	{ // tela de carregamento propria da faixa, se existir
+		char splash_name[48];
+		snprintf(splash_name, sizeof splash_name, "%s.load", s->audio);
+		Image splash, normal = assets.load;
+		if (load_image(&splash, song_dir, splash_name) && splash.w == W && splash.h == H) assets.load = splash;
+		draw_loading(canvas, &assets, s->name);
+		assets.load = normal;
+		free(splash.px);
+	}
 	show();
 	xsdk_thread_sleep(1200); // tempo de ver a tela de carregamento
 	if (s->scene >= 0) {
