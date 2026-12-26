@@ -107,7 +107,7 @@ def valid_ima_adpcm_wav(data):
             if cb_size < 2 or chunk_size < 18 + cb_size:
                 return False
             samples_per_block = struct.unpack_from("<H", data, start + 18)[0]
-            if samples_per_block != 505:
+            if samples_per_block != 249:
                 return False
         elif chunk_id == b"data":
             audio_size = chunk_size
