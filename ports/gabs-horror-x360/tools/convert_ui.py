@@ -55,10 +55,6 @@ for i, d in enumerate(("Left", "Down", "Up", "Right")):
     rec = Image.open(src / f"Bf{d}NoteStatic_0_0_0.png").convert("RGBA")
     rec.thumbnail((165, 165), Image.LANCZOS)
     save(f"rec{i}.raw", rec)
-# fundo animado do menu: 640x360 RGB565 big-endian, 15 quadros por segundo
-video = pathlib.Path(__file__).resolve().parent.parent / "assets" / "menu.mp4"
-subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-i", video, "-vf", "fps=15,scale=640:360:flags=lanczos",
-                "-pix_fmt", "rgb565be", "-f", "rawvideo", out / "menu.vid"], check=True)
 # fonte: atlas 16x6 (ASCII 32..127), celula 20x32
 font = ImageFont.truetype(str(src / "vcr.ttf"), 30)
 atlas = Image.new("RGBA", (320, 192))

@@ -98,3 +98,4 @@ Copie out/GabsHorror360 (gabs.xex + data/) para o console e abra gabs.xex. O log
 - O testador usa o menu de cartoes (antes no branch gabs-horror-fidelidade); agora tudo esta no main. Continuar pelo main.
 - Video do testador: "AUDIO PARADO" (driver nao consome quadros). Correcao ainda NAO testada no console: driver aberto uma unica vez, sons de interface desligados, relogio reserva para as notas andarem. Ver "audio ..." no gabs.log.
 - Menu Pennywise animado (assets/menu_bg.jpg); acesso ao modo 3D e textos "3D" removidos do menu.
+- Depois: fases 3D fora do pacote (sem convert_3d); 13 faixas Chara copiadas para data/ no topo do menu. Nao testado no console.
