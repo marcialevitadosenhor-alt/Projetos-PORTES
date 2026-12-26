@@ -108,6 +108,31 @@ jobs:
           cat "Gabs Horror 3D.7z."* > /tmp/g.7z
           7z x -y -o/tmp/game /tmp/g.7z > /dev/null
           sh ports/gabs-horror-x360/build.sh "/tmp/game/Gabs Horror 3D/Game" "$PWD/../xsdk"
+      - name: Validate every generated RAW texture (including rec0.raw)
+        run: |
+          python3 - <<'PY'
+          import struct
+          from pathlib import Path
+          data = Path("ports/gabs-horror-x360/out/GabsHorror360/data")
+          required = ["title.raw", "load.raw", "bg.raw", "font.raw"]
+          for i in range(4):
+              required += [f"note{i}.raw", f"rec{i}.raw", f"glow{i}.raw"]
+              required += [f"k{k}_{i}.raw" for k in range(1, 5)]
+          for name in required:
+              path = data / name
+              if not path.is_file():
+                  raise SystemExit(f"ERRO: recurso RAW ausente: {name}")
+              raw = path.read_bytes()
+              if len(raw) < 8:
+                  raise SystemExit(f"ERRO: cabecalho RAW truncado: {name} ({len(raw)} bytes)")
+              width, height = struct.unpack(">II", raw[:8])
+              if not (1 <= width <= 1280 and 1 <= height <= 720):
+                  raise SystemExit(f"ERRO: dimensoes RAW invalidas: {name} ({width}x{height})")
+              expected = 8 + width * height * 4
+              if len(raw) != expected:
+                  raise SystemExit(f"ERRO: RAW incompleto: {name}; esperado {expected}, recebido {len(raw)} bytes")
+              print(f"OK: {name} {width}x{height} ({len(raw)} bytes)")
+          PY
       - name: Validate generated Xbox executables and package layout
         run: |
           python3 - <<'PY'
