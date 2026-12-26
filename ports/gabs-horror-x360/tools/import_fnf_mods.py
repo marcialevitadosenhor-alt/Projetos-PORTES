@@ -82,6 +82,44 @@ def audio_members(z, folder, stem=None):
             return found
     return {}
 
+def valid_ima_adpcm_wav(data):
+    """Check the exact PCM container profile consumed by the Xbox runtime."""
+    if len(data) < 12 or data[:4] != b"RIFF" or data[8:12] != b"WAVE":
+        return False
+    riff_size = struct.unpack_from("<I", data, 4)[0]
+    if riff_size + 8 > len(data):
+        return False
+    fmt = None
+    audio_size = None
+    pos = 12
+    limit = min(len(data), riff_size + 8)
+    while pos + 8 <= limit:
+        chunk_id = data[pos:pos + 4]
+        chunk_size = struct.unpack_from("<I", data, pos + 4)[0]
+        start, end = pos + 8, pos + 8 + chunk_size
+        if end > limit:
+            return False
+        if chunk_id == b"fmt ":
+            if chunk_size < 20:
+                return False
+            fmt = struct.unpack_from("<HHIIHH", data, start)
+            cb_size = struct.unpack_from("<H", data, start + 16)[0]
+            if cb_size < 2 or chunk_size < 18 + cb_size:
+                return False
+            samples_per_block = struct.unpack_from("<H", data, start + 18)[0]
+            if samples_per_block != 505:
+                return False
+        elif chunk_id == b"data":
+            audio_size = chunk_size
+        pos = end + (chunk_size & 1)
+    if not fmt or audio_size is None:
+        return False
+    tag, channels, rate, _byte_rate, block_align, bits = fmt
+    return (tag == 0x11 and channels == 2 and rate == 48000 and
+            block_align == 256 and bits == 4 and audio_size >= block_align and
+            audio_size % block_align == 0)
+
+
 def convert_audio(z, members, output):
     inst = members.get("inst.ogg")
     if not inst:
@@ -146,7 +184,7 @@ def main():
                     raise SystemExit(f"Asset ausente no pacote Fanon: {wav_name} / {chr_name}")
                 wav = probe.read(wav_name)
                 raw = probe.read(chr_name)
-                if len(wav) < 1024 or wav[:4] != b"RIFF" or len(raw) < 8 or raw[:4] != b"CHR1":
+                if not valid_ima_adpcm_wav(wav) or len(raw) < 8 or raw[:4] != b"CHR1":
                     raise SystemExit(f"Asset Fanon corrompido: {wav_name} / {chr_name}")
                 count = struct.unpack(">I", raw[4:8])[0]
                 if count < 1 or count > MAX_NOTES or len(raw) != 8 + count * REC.size:
