@@ -44,7 +44,14 @@ def extract_chart(z, name):
                 if note_type.lower() not in kind_map:
                     unsupported_types.add(note_type)
             out.append((ms, max(0, min(65535, hold)), lane, kind, player))
-    out.sort(key=lambda n: n[0])
+    # Charts FNF trazem notas empilhadas (mesmo instante, coluna, lado e tipo).
+    # Na tela sao uma so e um toque so acerta uma: mantem a de maior duracao.
+    unique = {}
+    for row in out:
+        key = (row[0], row[2], row[3], row[4])
+        if key not in unique or row[1] > unique[key][1]:
+            unique[key] = row
+    out = sorted(unique.values(), key=lambda n: n[0])
     if not out:
         return None, "chart sem notas padrao", {}
     if len(out) > MAX_NOTES:
