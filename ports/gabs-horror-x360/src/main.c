@@ -91,10 +91,15 @@ static void load_folder_mods(void)
 {
     void *root = opendir("game:\\mods");
     struct dirent *category;
-    if (!root) return;
+    int categories_seen = 0, manifests_seen = 0, songs_loaded = 0;
+    if (!root) {
+        xsdk_log_write("mods: pasta game:\\mods indisponivel; nenhum mod externo carregado");
+        return;
+    }
     while ((category = readdir(root)) != NULL && assets.count < 64) {
         char category_path[64], active_path[80];
         if (!safe_mod_component(category->d_name)) continue;
+        categories_seen++;
         if (!mod_path_join(category_path, sizeof category_path, "game:\\mods\\", category->d_name, "") ||
             !mod_path_join(active_path, sizeof active_path, category_path, "\\active", "")) continue;
         /* Nao dependa de dirent.d_type: alguns filesystems do console retornam DT_UNKNOWN. */
@@ -119,6 +124,7 @@ static void load_folder_mods(void)
             if (!mod_path_join(manifest, sizeof manifest, mod_path, "", "songs.txt")) continue;
             f = fopen(manifest, "rb");
             if (!f) continue;
+            manifests_seen++;
             while (assets.count < 64 && fgets(line, sizeof line, f)) {
                 Song candidate = {0};
                 char world_file[17] = {0};
@@ -136,12 +142,14 @@ static void load_folder_mods(void)
                 if (duplicate) continue;
                 snprintf(candidate.dir, sizeof candidate.dir, "%s", mod_path);
                 assets.songs[assets.count++] = candidate;
+                songs_loaded++;
             }
             fclose(f);
         }
         closedir(active);
     }
     closedir(root);
+    xsdk_log_write("mods: %d categorias, %d manifestos, %d musicas carregadas", categories_seen, manifests_seen, songs_loaded);
 }
 static void library_init(void) {
     all_song_count = assets.count;
