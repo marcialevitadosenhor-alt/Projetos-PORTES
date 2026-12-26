@@ -532,28 +532,10 @@ title_menu:
 	for (;;) {
 		const unsigned b = pad(), hit = b & ~old;
 		old = b;
-		if (hit & INPUT_GAMEPAD_DPAD_UP) { title_sel = (title_sel + 3) % 4; ui_move_sound(); }
-		if (hit & INPUT_GAMEPAD_DPAD_DOWN) { title_sel = (title_sel + 1) % 4; ui_move_sound(); }
-		if ((hit & INPUT_GAMEPAD_BACK) || (!title_page && (hit & INPUT_GAMEPAD_B))) goto shutdown;
-		if (hit & INPUT_GAMEPAD_A) {
-			ui_confirm_sound();
-			if (title_sel == 0) break;
-			if (title_sel == 1) title_page = 1;
-			if (title_sel == 2) title_page = 2;
-			if (title_sel == 3) goto shutdown;
-		}
-		if (title_page && (hit & (INPUT_GAMEPAD_B | INPUT_GAMEPAD_START))) title_page = 0;
-		draw_title_menu(canvas, &assets, (int)(++ticks * 33), title_sel, title_page, &cfg);
-		if (!show()) goto shutdown;
-	}
-	for (;;) {
-		const unsigned b = pad();
-		unsigned hit = b & ~old;
-		old = b;
-		// Tela de abertura dedicada; B/START retorna sem encerrar o jogo.
-		if (title_page != 0) {
-			if (hit & (INPUT_GAMEPAD_BACK | INPUT_GAMEPAD_B | INPUT_GAMEPAD_START)) title_page = 0;
-			if (title_page == 1) {
+		if (title_page) {
+			/* B/START/BACK voltam; na tela de opcoes os controles alteram a configuracao */
+			if (hit & (INPUT_GAMEPAD_B | INPUT_GAMEPAD_START | INPUT_GAMEPAD_BACK)) title_page = 0;
+			else if (title_page == 1) {
 				const Config before = cfg;
 				if (hit & INPUT_GAMEPAD_X) cfg.gfx = (cfg.gfx + 1) % 3;
 				if (hit & INPUT_GAMEPAD_DPAD_LEFT) cfg.opt = (cfg.opt + 3) % 4;
@@ -561,12 +543,27 @@ title_menu:
 				if (hit & INPUT_GAMEPAD_Y) { cfg.player_only ^= 1; ui_confirm_sound(); }
 				if (memcmp(&before, &cfg, sizeof cfg)) save_config();
 			}
-			draw_title_menu(canvas, &assets, (int)(++ticks * 33), title_sel, title_page, &cfg);
-			if (!show()) break;
-			continue;
+		} else {
+			if (hit & INPUT_GAMEPAD_DPAD_UP) { title_sel = (title_sel + 3) % 4; ui_move_sound(); }
+			if (hit & INPUT_GAMEPAD_DPAD_DOWN) { title_sel = (title_sel + 1) % 4; ui_move_sound(); }
+			if (hit & (INPUT_GAMEPAD_BACK | INPUT_GAMEPAD_B)) goto shutdown;
+			if (hit & INPUT_GAMEPAD_A) {
+				ui_confirm_sound();
+				if (title_sel == 0) break;
+				if (title_sel == 1) title_page = 1;
+				if (title_sel == 2) title_page = 2;
+				if (title_sel == 3) goto shutdown;
+			}
 		}
+		draw_title_menu(canvas, &assets, (int)(++ticks * 33), title_sel, title_page, &cfg);
+		if (!show()) goto shutdown;
+	}
+	for (;;) {
+		const unsigned b = pad();
+		unsigned hit = b & ~old;
+		old = b;
         if (library_page) {
-            if (hit & INPUT_GAMEPAD_B) { library_page = 0; sel[0] = assets.count > 0 && sel[0] >= assets.count ? assets.count - 1 : 0; }
+            if (hit & INPUT_GAMEPAD_B) { library_page = 0; if (sel[0] >= assets.count) sel[0] = assets.count > 0 ? assets.count - 1 : 0; }
             if (all_song_count > 0 && (hit & INPUT_GAMEPAD_DPAD_UP)) library_selected = (library_selected + all_song_count - 1) % all_song_count;
             if (all_song_count > 0 && (hit & INPUT_GAMEPAD_DPAD_DOWN)) library_selected = (library_selected + 1) % all_song_count;
             if (hit & INPUT_GAMEPAD_X) { library_toggle_selected(); ui_confirm_sound(); }
