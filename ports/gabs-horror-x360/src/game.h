@@ -70,7 +70,7 @@ static int load_assets(Assets *a, const char *dir)
 	// palco padrao: fundo escurecido calculado aqui (nao le mais stage.raw)
 	a->stage = a->bg;
 	a->stage.px = malloc((size_t)a->bg.w * a->bg.h * 4);
-	if (!a->stage.px) { snprintf(load_missing, sizeof load_missing, "palco (sem memoria)"); return 0; }
+	if (!a->stage.px) { load_error_status = 4; snprintf(load_missing, sizeof load_missing, "palco (sem memoria)"); return 0; }
 	for (size_t i = 0; i < (size_t)a->bg.w * a->bg.h; i++) {
 		const uint32_t v = a->bg.px[i];
 		a->stage.px[i] = 0xFF000000 | ((v >> 16 & 255) * 2 / 5) << 16 | ((v >> 8 & 255) * 2 / 5) << 8 | (v & 255) * 2 / 5;
