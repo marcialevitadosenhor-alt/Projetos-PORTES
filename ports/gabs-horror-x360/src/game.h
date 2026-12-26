@@ -19,6 +19,8 @@ static uint32_t be32(const uint8_t *b) { return (uint32_t)b[0] << 24 | b[1] << 1
 static char load_missing[64]; // ultimo arquivo que nao abriu ou veio cortado
 static int load_image(Image *im, const char *dir, const char *name)
 {
+	im->w = im->h = 0;
+	im->px = 0;
 	snprintf(load_missing, sizeof load_missing, "%s", name);
 	char path[128];
 	uint8_t h[8];
@@ -37,6 +39,9 @@ static int load_image(Image *im, const char *dir, const char *name)
 	return 1;
 fail:
 	fclose(f);
+	free(im->px);
+	im->px = 0;
+	im->w = im->h = 0;
 	return 0;
 }
 static int load_assets(Assets *a, const char *dir)
@@ -145,6 +150,58 @@ static int load_scene(Scene *s, const char *dir, int number)
 	return 1;
 fail:
 	if (f) fclose(f);
+	free_scene(s);
+	return 0;
+}
+/* Previa do menu: carrega apenas idle; animacoes de canto ficam para a partida.
+   Evita manter todos os frames de todos os personagens na RAM durante a navegacao. */
+static int load_scene_preview(Scene *s, const char *dir, int number)
+{
+	char name[32], path[128];
+	uint8_t h[16];
+	free_scene(s);
+	if (number < 0) return 0;
+	snprintf(name, sizeof name, "s%d.bg", number);
+	if (!load_image(&s->bg, dir, name)) return 0;
+	snprintf(path, sizeof path, "%ss%d.spr", dir, number);
+	FILE *f = fopen(path, "rb");
+	if (!f) goto fail;
+	for (int c = 0; c < 3; c++)
+		for (int a = 0; a < 5; a++) {
+			Anim *an = &s->anim[c][a];
+			if (fread(h, 1, 8, f) != 8) goto fail;
+			const uint32_t count = be32(h);
+			an->fps = be32(h + 4);
+			if (count > 64) goto fail;
+			if (a != 0) {
+				for (uint32_t i = 0; i < count; i++) {
+					if (fread(h, 1, 16, f) != 16) goto fail;
+					const uint32_t w = be32(h + 8), height = be32(h + 12);
+					if (!w || w > W || !height || height > H) goto fail;
+					const uint64_t bytes = (uint64_t)w * height * 4;
+					if (bytes > 4u * W * H || fseek(f, (long)bytes, SEEK_CUR)) goto fail;
+				}
+				continue;
+			}
+			if (!(an->f = calloc(count + 1, sizeof *an->f))) goto fail;
+			an->n = (int)count;
+			for (uint32_t i = 0; i < count; i++) {
+				Frame *fr = &an->f[i];
+				if (fread(h, 1, 16, f) != 16) goto fail;
+				fr->x = (int32_t)be32(h);
+				fr->y = (int32_t)be32(h + 4);
+				fr->im.w = be32(h + 8);
+				fr->im.h = be32(h + 12);
+				if (!fr->im.w || fr->im.w > W || !fr->im.h || fr->im.h > H) goto fail;
+				const size_t pixels = (size_t)fr->im.w * fr->im.h;
+				if (!(fr->im.px = malloc(pixels * 4)) || fread(fr->im.px, 4, pixels, f) != pixels) goto fail;
+				for (size_t k = 0; k < pixels; k++) fr->im.px[k] = be32((uint8_t *)&fr->im.px[k]);
+			}
+		}
+	fclose(f);
+	return 1;
+fail:
+	fclose(f);
 	free_scene(s);
 	return 0;
 }
