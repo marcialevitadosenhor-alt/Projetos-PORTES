@@ -443,17 +443,70 @@ static void draw_menu(uint32_t *c, const Assets *a, int worlds, int sel, const C
 	text(c, a, 40, 670, 0xFFC0C0C0, line);
 }
 static void blend(uint32_t *c, int x, int y, int w, int h, uint32_t color, unsigned a);
-/* Selecao cinematografica inspirada em hubs de console: palco grande + carrossel. */
+/* Menu no estilo de console atual: degrade azul, fileira de cartoes e foco ciano.
+   O fundo e calculado uma vez; por quadro so os cartoes e textos sao desenhados. */
+static uint32_t mix(uint32_t a, uint32_t b, int t) // t: 0..256
+{
+    uint32_t out = 0xFF000000;
+    for (int k = 0; k < 24; k += 8) out |= ((((a >> k & 255) * (256 - t) + (b >> k & 255) * t) >> 8) << k);
+    return out;
+}
+static void hub_background(uint32_t *c)
+{
+    static uint32_t bg[W * H];
+    static int ready;
+    if (!ready) {
+        for (int y = 0; y < H; y++)
+            for (int x = 0; x < W; x++) {
+                uint32_t p = mix(0xFF0A6CE0, 0xFF0A2A9A, x * 256 / W);
+                p = mix(p, 0xFF12104A, y * 200 / H);
+                const int dx = x - 1500, dy = y - 900; // onda roxa no canto
+                const int d = (dx * dx + dy * dy) / 4096;
+                if (d < 220) p = mix(p, 0xFF4A1678, (220 - d) * 256 / 260);
+                bg[y * W + x] = p;
+            }
+        ready = 1;
+    }
+    memcpy(c, bg, sizeof bg);
+}
+// Retangulo de cantos arredondados; alpha 0..255.
+static void card(uint32_t *c, int x, int y, int w, int h, int r, uint32_t top, uint32_t bottom, unsigned alpha)
+{
+    for (int j = 0; j < h; j++) {
+        int inset = 0;
+        const int dy = j < r ? r - j : j >= h - r ? j - (h - r - 1) : 0;
+        if (dy) while (inset < r && (r - inset) * (r - inset) + dy * dy > r * r) inset++;
+        blend(c, x + inset, y + j, w - 2 * inset, 1, mix(top, bottom, j * 256 / h), alpha);
+    }
+}
+static void focus_card(uint32_t *c, int x, int y, int w, int h, int ms)
+{
+    const int phase = ms % 1600, pulse = phase < 800 ? phase : 1600 - phase; // 0..800
+    for (int g = 4; g >= 1; g--)
+        card(c, x - g * 3, y - g * 3, w + g * 6, h + g * 6, 14 + g * 3, 0xFF38E0FF, 0xFF38E0FF, (unsigned)(20 + pulse / 40));
+    card(c, x - 5, y - 5, w + 10, h + 10, 16, 0xFF7AF0FF, 0xFF20C8F0, 255);
+}
+// Escreve um nome em ate 3 linhas de `cols` letras, quebrando nos espacos.
+static void wrapped(uint32_t *c, const Assets *a, int x, int y, int cols, uint32_t color, const char *s)
+{
+    for (int line = 0; *s && line < 3; line++) {
+        int n = 0, cut = 0;
+        while (s[n] && n < cols) { if (s[n] == ' ') cut = n; n++; }
+        if (s[n] && s[n] != ' ' && cut) n = cut;
+        char part[32];
+        snprintf(part, sizeof part, "%.*s", n, s);
+        text(c, a, x, y + line * 32, color, part);
+        s += n;
+        while (*s == ' ') s++;
+    }
+}
 static void draw_selection_menu(uint32_t *c, const Assets *a, int worlds, int sel,
                                 const Config *cfg, int ms, const char *info,
                                 const char *message, const Scene *preview)
 {
-    const Image *back = preview && preview->bg.px ? &preview->bg : &a->stage;
-    memcpy(c, back->px, (size_t)W * H * 4);
-    if (preview && preview->bg.px) draw_chars(c, preview, ms);
+    hub_background(c);
     const int count = worlds ? a->nworlds : a->count;
 
-    /* A troca de fase desliza o carrossel como um hub de console. */
     static int last_mode = -1, last_sel = -1, slide_start, slide_dir;
     if (last_mode != worlds || last_sel < 0) {
         last_mode = worlds; last_sel = sel; slide_start = ms; slide_dir = 0;
@@ -468,153 +521,108 @@ static void draw_selection_menu(uint32_t *c, const Assets *a, int worlds, int se
     }
     int elapsed = ms - slide_start;
     if (elapsed < 0) elapsed = 0;
-    if (elapsed > 240) elapsed = 240;
-    const int remaining = 240 - elapsed;
-    const int slide = slide_dir * 252 * remaining * remaining / (240 * 240);
-    if (remaining) blend(c, 0, 0, W, H, 0xFF000000, (unsigned)(remaining * 72 / 240));
+    if (elapsed > 200) elapsed = 200;
+    const int remaining = 200 - elapsed;
+    const int slide = slide_dir * 160 * remaining * remaining / (200 * 200);
 
-    blend(c, 0, 0, W, H, 0xFF050208, 118);
-    blend(c, 0, 0, 690, H, 0xFF080408, 112);
-    blend(c, 0, 500, W, 220, 0xFF050208, 185);
-    rect(c, 48, 38, 8, 62, 0xFFFF3038);
-    text(c, a, 76, 42, 0xFFFF5A60, worlds ? "EXPLORAR CENARIOS 3D" : "GABS HORROR 3D  /  SELECAO");
-    text(c, a, 76, 78, 0xFFC8B8C8, info ? info : "");
-    if (count > 0 && sel >= 0 && sel < count) {
-        char title[48];
-        snprintf(title, sizeof title, "%s", worlds ? a->worlds[sel].name : a->songs[sel].name);
-        big_text(c, a, 205, 0xFFFFFFFF, 2, title);
-        text(c, a, 78, 275, 0xFFFF6A70, worlds ? "CENARIO 3D" :
-             (!strncmp(a->songs[sel].audio, "fnf-", 4) ? "MOD  /  FRIDAY NIGHT FUNKIN" : "FASE  /  MUSICA"));
-        text(c, a, 78, 315, 0xFFE0D6E0, worlds ? "A: EXPLORAR ESTE CENARIO" : "A: INICIAR FASE");
-        if (!worlds && a->songs[sel].scene >= 0 && preview && preview->bg.px)
-            text(c, a, 78, 350, 0xFFB8FFCA, "CENARIO E PERSONAGENS CARREGADOS");
-        else if (!worlds)
-            text(c, a, 78, 350, 0xFFB8B0B8, "PREVIA VISUAL INDISPONIVEL  /  CENARIO PADRAO");
-    } else big_text(c, a, 220, 0xFFFFFFFF, 2, "NENHUMA FASE");
+    text(c, a, 66, 34, 0xFFFFFFFF, worlds ? "GABS HORROR 3D  /  CENARIOS" : "GABS HORROR 3D  /  MUSICAS");
+    char position[24];
+    snprintf(position, sizeof position, "%d / %d", count ? sel + 1 : 0, count);
+    text(c, a, 1214 - (int)strlen(position) * 18, 34, 0xFFFFFFFF, position);
 
-    const int phase = ms % 1200;
-    const int pulse = phase < 600 ? phase : 1200 - phase;
-    const int breathe = pulse * 3 / 100;
-    for (int slot = -1; slot <= 1; ++slot) {
-        if (count == 1 && slot != 0) continue;
-        if (count == 2 && slot == -1) continue;
-        const int idx = count ? (sel + slot + count) % count : -1;
-        const int drift_phase = (ms / 16 + (slot + 1) * 37) % 120;
-        const int drift = drift_phase < 60 ? drift_phase / 3 - 10 : 10 - (drift_phase - 60) / 3;
-        const int x = 270 + (slot + 1) * 252 + slide + (slot == 0 ? 0 : drift);
-        const int y = (slot == 0 ? 520 : 542) + (slot == 0 ? -breathe / 6 : drift / 3);
-        const int w = slot == 0 ? 238 + breathe / 9 : 218, h = slot == 0 ? 132 + breathe / 9 : 108;
-        if (idx < 0) continue;
+    // Fileira: o selecionado fica sempre na segunda posicao, como no console.
+    for (int slot = -1; slot <= 7 && count > 0; slot++) {
+        if (slot >= count - 1 || (slot == -1 && count < 3)) continue;
+        const int idx = ((sel + slot) % count + count) % count;
+        const int focus = slot == 0;
+        const int x = (slot < 0 ? 66 : focus ? 226 : 414 + (slot - 1) * 154) + slide;
+        const int y = focus ? 100 : 122, w = focus ? 168 : 140, h = focus ? 250 : 206;
+        const char *name = worlds ? a->worlds[idx].name : a->songs[idx].name;
         const int mod = !worlds && !strncmp(a->songs[idx].audio, "fnf-", 4);
-        rect(c, x - 5 - (slot == 0 ? breathe / 9 : 0), y - 5 - (slot == 0 ? breathe / 9 : 0),
-             w + 10 + (slot == 0 ? breathe / 4 : 0), h + 10 + (slot == 0 ? breathe / 4 : 0),
-             slot == 0 ? (mod ? 0xFFFF70D0 : 0xFFFF4048) : 0xFF62535F);
-        rect(c, x, y, w, h, slot == 0 ? 0xFF25121B : 0xFF100C14);
-        if (slot == 0) rect(c, x + 8, y + 8, 5, h - 16, mod ? 0xFFFF70D0 : 0xFFFF4048);
-        char label[28];
-        snprintf(label, sizeof label, "%.24s", worlds ? a->worlds[idx].name : a->songs[idx].name);
-        text(c, a, x + 18, y + h / 2 - 12, slot == 0 ? 0xFFFFFFFF : 0xFFB7AAB7, label);
-        if (slot == 0) text(c, a, x + 18, y + h - 26, mod ? 0xFFFF91D8 : 0xFFFF7378, "SELECIONADA");
+        static const uint32_t tones[5] = { 0xFF8A1830, 0xFF1D3FA0, 0xFF54228C, 0xFF0F6E78, 0xFF8C4A14 };
+        if (focus) focus_card(c, x, y, w, h, ms);
+        card(c, x, y, w, h, 12, mod ? 0xFFB02884 : tones[idx % 5], 0xFF100C24, 255);
+        char number[16];
+        snprintf(number, sizeof number, "%02d", idx + 1);
+        text(c, a, x + 12, y + 12, 0xFFFFFFFF, number);
+        if (mod) text(c, a, x + w - 64, y + 12, 0xFFFFD8F2, "FNF");
+        wrapped(c, a, x + 8, y + h - 108, (w - 14) / 18, 0xFFFFFFFF, name);
     }
-    const int sweep = (ms / 7) % (W + 240) - 120;
-    blend(c, sweep, 0, 3, 470, 0xFFFF6870, 72);
-    blend(c, sweep + 5, 0, 1, 470, 0xFFFFD0D0, 95);
-    text(c, a, 70, 690, 0xFFE4DCE4, "ESQ/DIR: FASES  LB/RB: PAGINA  A: JOGAR  B: BIBLIOTECA  Y: 3D");
-    if (message && *message) text(c, a, 850, 42, 0xFFFFD060, message);
-    char settings[64];
-    snprintf(settings, sizeof settings, "X GRAFICOS:%s   START:TREINO", gfx_name[cfg->gfx]);
-    text(c, a, 850, 78, 0xFFFF777D, settings);
+
+    if (count > 0 && sel >= 0 && sel < count) {
+        const char *name = worlds ? a->worlds[sel].name : a->songs[sel].name;
+        text(c, a, 230, 366, 0xFFFFFFFF, name);
+
+        // Previa do cenario reduzida a 1/3, dentro de um painel.
+        card(c, 66, 418, 436, 250, 16, 0xFF000000, 0xFF000000, 120);
+        if (preview && preview->bg.px) {
+            static uint32_t full[W * H];
+            memcpy(full, preview->bg.px, sizeof full);
+            draw_chars(full, preview, ms);
+            for (int y = 0; y < 240; y++)
+                for (int x = 0; x < 426; x++) c[(423 + y) * W + 71 + x] = full[y * 3 * W + x * 3] | 0xFF000000;
+        } else text(c, a, 122, 527, 0xFFB8C8F0, "SEM PREVIA VISUAL");
+
+        card(c, 534, 418, 680, 64, 30, 0xFFFFFFFF, 0xFFFFFFFF, 46);
+        text(c, a, 566, 434, 0xFFFFFFFF, worlds ? "A: EXPLORAR ESTE CENARIO" : "A: JOGAR ESTA MUSICA");
+        card(c, 534, 496, 680, 172, 18, 0xFFFFFFFF, 0xFFFFFFFF, 30);
+        text(c, a, 566, 512, 0xFFB8E8FF, info ? info : "");
+        char settings[64];
+        snprintf(settings, sizeof settings, "X GRAFICOS: %s", gfx_name[cfg->gfx]);
+        text(c, a, 566, 552, 0xFFFFFFFF, settings);
+        text(c, a, 566, 592, 0xFFD0D8FF, "LB/RB: PAGINA   Y: 3D");
+        text(c, a, 566, 628, 0xFFD0D8FF, "B: GERENCIAR    BACK: MENU");
+    } else text(c, a, 226, 366, 0xFFFFFFFF, "NENHUMA FASE");
+    if (message && *message) text(c, a, 66, 682, 0xFFFFE070, message);
 }
 
-// Tela de abertura Caos Coringa: video vivo, pulso vermelho, aneis e scanlines.
-static void menu_ring(uint32_t *c, int cx, int cy, int radius, int phase)
-{
-    int x = radius, y = 0, err = 1 - radius, step = 0;
-    while (x >= y) {
-        const int px[8] = { cx+x, cx+y, cx-y, cx-x, cx-x, cx-y, cx+y, cx+x };
-        const int py[8] = { cy+y, cy+x, cy+x, cy+y, cy-y, cy-x, cy-x, cy-y };
-        for (int i = 0; i < 8; i++, step++)
-            if ((step + phase) % 5 != 0 && px[i] >= 0 && px[i] < W && py[i] >= 0 && py[i] < H)
-                c[py[i] * W + px[i]] = 0xFFFF9A18;
-        y++;
-        if (err < 0) err += 2 * y + 1;
-        else { x--; err += 2 * (y - x) + 1; }
-    }
-}
 static void draw_title_menu(uint32_t *c, const Assets *a, int ms, int selected, int page, const Config *cfg)
 {
+    // Video original ao fundo, coberto pelo azul do hub.
     draw_video(c, a, ms);
-    blend(c, 0, 0, W, H, 0xFF07030B, 112);
-    blend(c, 0, 0, 650, H, 0xFF050208, 155);
-    blend(c, 0, 500, W, 220, 0xFF050208, 145);
-
-    /* Abertura em formato de hub: destaque cinematografico e cards animados. */
-    const int pulse = 70 + (ms / 8 % 90);
-    const int drift = (ms / 28) % 18;
-    rect(c, 54, 42, 7, 74, 0xFFFF3038);
-    text(c, a, 82, 48, 0xFFFF6870, "GABS HORROR 3D  /  XBOX 360");
-    big_text(c, a, 82, 0xFFFFFFFF, 3, "GABS HORROR 3D");
-    big_text(c, a, 174, 0xFFE8DCE8, 1, "SOBREVIVA AO PESADELO");
-    text(c, a, 84, 236, 0xFFFF777D, "UM MUNDO DE FASES, MUSICA E TERROR");
-    glow_dot(c, 1030 + drift, 185, 90 + pulse / 3, 45 + pulse / 2);
-    menu_ring(c, 1050 + drift, 190, 118 + ms / 55 % 16, ms / 32);
-    menu_ring(c, 1050 + drift, 190, 74 + ms / 60 % 10, ms / 24);
+    blend(c, 0, 0, W, H, 0xFF0A3AA8, 168);
+    blend(c, 0, 380, W, 340, 0xFF12104A, 120);
+    text(c, a, 66, 34, 0xFFFFFFFF, "GABS HORROR 3D");
+    text(c, a, 1124, 34, 0xFFFFFFFF, "X360");
 
     if (page == 0) {
         static const char *const options[4] = { "JOGAR", "OPCOES", "CREDITOS", "SAIR" };
         static const char *const hints[4] = {
-            "ENTRE NA SELECAO DE FASES",
-            "AJUSTE GRAFICOS E JOGABILIDADE",
-            "EQUIPE E AGRADECIMENTOS",
-            "ENCERRAR O JOGO"
+            "ENTRE NA SELECAO DE FASES", "AJUSTE GRAFICOS E JOGABILIDADE",
+            "EQUIPE E AGRADECIMENTOS", "ENCERRAR O JOGO"
         };
-        for (int i = 0; i < 4; i++) {
-            const int x = 54 + i * 296;
-            const int active = i == selected;
-            const int bob = active ? (ms / 22 % 7) : (ms / 35 + i * 3) % 5;
-            const int y = 386 - (active ? 12 + bob : bob);
-            const uint32_t edge = active ? 0xFFFF454D : 0xFF55434F;
-            const uint32_t fill = active ? 0xFF321019 : 0xDD100B14;
-            rect(c, x - 3, y - 3, 274, 178, edge);
-            rect(c, x, y, 268, 172, fill);
-            blend(c, x + 8, y + 8, 252, 92, active ? 0xFF8D1828 : 0xFF34202D, active ? 95 : 55);
-            if (active) {
-                rect(c, x + 12, y + 12, 5, 84, 0xFFFF555D);
-                glow_dot(c, x + 226, y + 54, 28 + pulse / 9, 40 + pulse / 3);
-            }
-            char number[8];
-            snprintf(number, sizeof number, "0%d", i + 1);
-            big_text(c, a, y + 24, active ? 0xFFFFD6D8 : 0xFF8F7D8A, 2, number);
-            big_text(c, a, y + 112, active ? 0xFFFFFFFF : 0xFFC8B8C8, 1, options[i]);
+        const int active = selected >= 0 && selected < 4 ? selected : 0;
+        for (int i = 0, x = 66; i < 4; i++) {
+            const int focus = i == active;
+            const int y = focus ? 100 : 122, w = focus ? 200 : 164, h = focus ? 250 : 206;
+            if (focus) focus_card(c, x, y, w, h, ms);
+            card(c, x, y, w, h, 12, focus ? 0xFF2440B0 : 0xFF1C2C80, 0xFF14104A, 255);
+            text(c, a, x + (w - (int)strlen(options[i]) * 18) / 2, y + h / 2 - 16, 0xFFFFFFFF, options[i]);
+            x += w + 24;
         }
-        text(c, a, 58, 590, 0xFFFFD0D0, hints[selected >= 0 && selected < 4 ? selected : 0]);
-        text(c, a, 58, 646, 0xFFFFFFFF, "A: ABRIR   DIRECIONAL: NAVEGAR   B: SAIR");
-        text(c, a, 58, 682, 0xFFB8A8B8, "MENU CINEMATOGRAFICO  /  GABS HORROR 3D");
+        big_text(c, a, 420, 0xFFFFFFFF, 3, "GABS HORROR 3D");
+        big_text(c, a, 520, 0xFFB8E8FF, 1, "SOBREVIVA AO PESADELO");
+        card(c, 240, 586, 800, 58, 28, 0xFFFFFFFF, 0xFFFFFFFF, 40);
+        text(c, a, 640 - (int)strlen(hints[active]) * 9, 599, 0xFFFFFFFF, hints[active]);
+        text(c, a, 66, 676, 0xFFD0D8FF, "A: ABRIR   DIRECIONAL: NAVEGAR   B: SAIR");
     } else {
-        rect(c, 56, 326, 1168, 330, 0xFF8D2028);
-        rect(c, 60, 330, 1160, 322, 0xEE100810);
+        card(c, 140, 120, 1000, 500, 24, 0xFF101850, 0xFF0C0C30, 225);
         if (page == 1) {
-            big_text(c, a, 360, 0xFFFF555D, 2, "OPCOES");
-            text(c, a, 390, 430, 0xFFFFFFFF, "X: GRAFICOS");
-            text(c, a, 390, 470, 0xFFFFFFFF, "ESQ/DIR: EFEITOS");
-            text(c, a, 390, 510, 0xFFFFFFFF, "Y: NOTAS DO JOGADOR SOZINHO");
-            text(c, a, 550, 430, 0xFFFF777D, gfx_name[cfg->gfx]);
-            text(c, a, 550, 470, 0xFFFF777D, opt_name[cfg->opt]);
-            text(c, a, 550, 510, cfg->player_only ? 0xFF60FF90 : 0xFFFFB8B8,
-                cfg->player_only ? "SO JOGADOR" : "DOIS LADOS");
-            text(c, a, 390, 590, 0xFFFFFFFF, "B/START: VOLTAR");
+            big_text(c, a, 160, 0xFFFFFFFF, 2, "OPCOES");
+            text(c, a, 230, 290, 0xFFFFFFFF, "X: GRAFICOS");
+            text(c, a, 230, 350, 0xFFFFFFFF, "ESQ/DIR: EFEITOS");
+            text(c, a, 230, 410, 0xFFFFFFFF, "Y: NOTAS");
+            text(c, a, 660, 290, 0xFF7AF0FF, gfx_name[cfg->gfx]);
+            text(c, a, 660, 350, 0xFF7AF0FF, opt_name[cfg->opt]);
+            text(c, a, 660, 410, 0xFF7AF0FF, cfg->player_only ? "SO JOGADOR" : "DOIS LADOS");
+            text(c, a, 230, 550, 0xFFD0D8FF, "B/START: VOLTAR");
         } else {
-            big_text(c, a, 360, 0xFFFF555D, 2, "CREDITOS");
-            text(c, a, 390, 440, 0xFFFFFFFF, "CRIADO PARA SR CAOS CORINGA");
-            text(c, a, 390, 490, 0xFFFFFFFF, "DESENVOLVIDO POR CARLOSDELOP");
-            text(c, a, 390, 590, 0xFFFFFFFF, "B: VOLTAR");
+            big_text(c, a, 160, 0xFFFFFFFF, 2, "CREDITOS");
+            text(c, a, 230, 310, 0xFFFFFFFF, "CRIADO PARA SR CAOS CORINGA");
+            text(c, a, 230, 370, 0xFFFFFFFF, "DESENVOLVIDO POR CARLOSDELOP");
+            text(c, a, 230, 550, 0xFFD0D8FF, "B: VOLTAR");
         }
     }
-    if (ms % 2400 < 100) {
-        const int y = 270 + ms / 8 % 360;
-        blend(c, 0, y, W, 3, 0xFFFF2028, 95);
-    }
-    for (int y = 0; y < H; y += 4) blend(c, 0, y, W, 1, 0xFF000000, 24);
 }
 
 static const int lane_x[4] = { 0, 125, 250, 375 };

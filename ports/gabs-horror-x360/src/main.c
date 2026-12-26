@@ -584,8 +584,8 @@ title_menu:
 				if (memcmp(&before, &cfg, sizeof cfg)) save_config();
 			}
 		} else {
-			if (hit & INPUT_GAMEPAD_DPAD_UP) { title_sel = (title_sel + 3) % 4; ui_move_sound(); }
-			if (hit & INPUT_GAMEPAD_DPAD_DOWN) { title_sel = (title_sel + 1) % 4; ui_move_sound(); }
+			if (hit & (INPUT_GAMEPAD_DPAD_UP | INPUT_GAMEPAD_DPAD_LEFT)) { title_sel = (title_sel + 3) % 4; ui_move_sound(); }
+			if (hit & (INPUT_GAMEPAD_DPAD_DOWN | INPUT_GAMEPAD_DPAD_RIGHT)) { title_sel = (title_sel + 1) % 4; ui_move_sound(); }
 			if (hit & (INPUT_GAMEPAD_BACK | INPUT_GAMEPAD_B)) goto shutdown;
 			if (hit & INPUT_GAMEPAD_A) {
 				ui_confirm_sound();
