@@ -543,54 +543,77 @@ static void menu_ring(uint32_t *c, int cx, int cy, int radius, int phase)
 static void draw_title_menu(uint32_t *c, const Assets *a, int ms, int selected, int page, const Config *cfg)
 {
     draw_video(c, a, ms);
-    const int pulse = 80 + (ms / 9 % 100);
-    // vinheta e painel lateral para preservar a leitura em TV
-    blend(c, 0, 0, W, H, 0xFF080000, 95);
-    blend(c, 0, 0, 470, H, 0xFF000000, 145);
-    rect(c, 26, 28, 422, 5, 0xFFB81018);
-    big_text(c, a, 92, 0xFFFF3038, 3, "GABS HORROR 3D");
-    big_text(c, a, 210, 0xFFE8DADA, 1, "SOBREVIVA AO PESADELO");
+    blend(c, 0, 0, W, H, 0xFF07030B, 112);
+    blend(c, 0, 0, 650, H, 0xFF050208, 155);
+    blend(c, 0, 500, W, 220, 0xFF050208, 145);
+
+    /* Abertura em formato de hub: destaque cinematografico e cards animados. */
+    const int pulse = 70 + (ms / 8 % 90);
+    const int drift = (ms / 28) % 18;
+    rect(c, 54, 42, 7, 74, 0xFFFF3038);
+    text(c, a, 82, 48, 0xFFFF6870, "GABS HORROR 3D  /  XBOX 360");
+    big_text(c, a, 82, 0xFFFFFFFF, 3, "GABS HORROR 3D");
+    big_text(c, a, 174, 0xFFE8DCE8, 1, "SOBREVIVA AO PESADELO");
+    text(c, a, 84, 236, 0xFFFF777D, "UM MUNDO DE FASES, MUSICA E TERROR");
+    glow_dot(c, 1030 + drift, 185, 90 + pulse / 3, 45 + pulse / 2);
+    menu_ring(c, 1050 + drift, 190, 118 + ms / 55 % 16, ms / 32);
+    menu_ring(c, 1050 + drift, 190, 74 + ms / 60 % 10, ms / 24);
+
     if (page == 0) {
         static const char *const options[4] = { "JOGAR", "OPCOES", "CREDITOS", "SAIR" };
+        static const char *const hints[4] = {
+            "ENTRE NA SELECAO DE FASES",
+            "AJUSTE GRAFICOS E JOGABILIDADE",
+            "EQUIPE E AGRADECIMENTOS",
+            "ENCERRAR O JOGO"
+        };
         for (int i = 0; i < 4; i++) {
-            int y = 340 + i * 66;
-            if (i == selected) {
-                rect(c, 30, y - 7, 350, 48, 0xFFD01018);
-                rect(c, 36, y - 2, 338, 38, 0xFF180306);
-                rect(c, 36, y - 2, 5, 38, 0xFFFF5050);
+            const int x = 54 + i * 296;
+            const int active = i == selected;
+            const int bob = active ? (ms / 22 % 7) : (ms / 35 + i * 3) % 5;
+            const int y = 386 - (active ? 12 + bob : bob);
+            const uint32_t edge = active ? 0xFFFF454D : 0xFF55434F;
+            const uint32_t fill = active ? 0xFF321019 : 0xDD100B14;
+            rect(c, x - 3, y - 3, 274, 178, edge);
+            rect(c, x, y, 268, 172, fill);
+            blend(c, x + 8, y + 8, 252, 92, active ? 0xFF8D1828 : 0xFF34202D, active ? 95 : 55);
+            if (active) {
+                rect(c, x + 12, y + 12, 5, 84, 0xFFFF555D);
+                glow_dot(c, x + 226, y + 54, 28 + pulse / 9, 40 + pulse / 3);
             }
-            big_text(c, a, y, i == selected ? 0xFFFFFFFF : 0xFFC8B8B8, 1, options[i]);
+            char number[8];
+            snprintf(number, sizeof number, "0%d", i + 1);
+            big_text(c, a, y + 24, active ? 0xFFFFD6D8 : 0xFF8F7D8A, 2, number);
+            big_text(c, a, y + 112, active ? 0xFFFFFFFF : 0xFFC8B8C8, 1, options[i]);
         }
-        text(c, a, 42, 640, 0xFFFFFFFF, "PREPARE-SE... O TERROR COMECE AGORA!");
-        text(c, a, 42, 680, 0xFFFF4040, "A: CONFIRMAR   B: SAIR");
-    } else if (page == 1) {
-        big_text(c, a, 360, 0xFFFF4040, 2, "OPCOES");
-        text(c, a, 390, 430, 0xFFFFFFFF, "X: GRAFICOS");
-        text(c, a, 390, 470, 0xFFFFFFFF, "ESQ/DIR: EFEITOS");
-        text(c, a, 390, 510, 0xFFFFFFFF, "Y: NOTAS DO JOGADOR SOZINHO");
-        text(c, a, 390, 540, 0xFFFFFFFF, "START: VOLTAR");
-        char line[48];
-        snprintf(line, sizeof line, "GRAFICOS: %s", gfx_name[cfg->gfx]);
-        text(c, a, 390, 580, 0xFFFF6060, line);
-        text(c, a, 390, 620, cfg->player_only ? 0xFF60FF60 : 0xFFC8A8A8,
-            cfg->player_only ? "NOTAS: SO JOGADOR (CENTRO)" : "NOTAS: DOIS LADOS");
+        text(c, a, 58, 590, 0xFFFFD0D0, hints[selected >= 0 && selected < 4 ? selected : 0]);
+        text(c, a, 58, 646, 0xFFFFFFFF, "A: ABRIR   DIRECIONAL: NAVEGAR   B: SAIR");
+        text(c, a, 58, 682, 0xFFB8A8B8, "MENU CINEMATOGRAFICO  /  GABS HORROR 3D");
     } else {
-        big_text(c, a, 330, 0xFFFF4040, 2, "CREDITOS");
-        text(c, a, 390, 410, 0xFFFFFFFF, "CRIADO PARA SR CAOS CORINGA");
-        text(c, a, 390, 460, 0xFFFFFFFF, "DESENVOLVIDO POR CARLOSDELOP");
-        text(c, a, 390, 540, 0xFFFF6060, "B: VOLTAR");
+        rect(c, 56, 326, 1168, 330, 0xFF8D2028);
+        rect(c, 60, 330, 1160, 322, 0xEE100810);
+        if (page == 1) {
+            big_text(c, a, 360, 0xFFFF555D, 2, "OPCOES");
+            text(c, a, 390, 430, 0xFFFFFFFF, "X: GRAFICOS");
+            text(c, a, 390, 470, 0xFFFFFFFF, "ESQ/DIR: EFEITOS");
+            text(c, a, 390, 510, 0xFFFFFFFF, "Y: NOTAS DO JOGADOR SOZINHO");
+            text(c, a, 550, 430, 0xFFFF777D, gfx_name[cfg->gfx]);
+            text(c, a, 550, 470, 0xFFFF777D, opt_name[cfg->opt]);
+            text(c, a, 550, 510, cfg->player_only ? 0xFF60FF90 : 0xFFFFB8B8,
+                cfg->player_only ? "SO JOGADOR" : "DOIS LADOS");
+            text(c, a, 390, 590, 0xFFFFFFFF, "B/START: VOLTAR");
+        } else {
+            big_text(c, a, 360, 0xFFFF555D, 2, "CREDITOS");
+            text(c, a, 390, 440, 0xFFFFFFFF, "CRIADO PARA SR CAOS CORINGA");
+            text(c, a, 390, 490, 0xFFFFFFFF, "DESENVOLVIDO POR CARLOSDELOP");
+            text(c, a, 390, 590, 0xFFFFFFFF, "B: VOLTAR");
+        }
     }
-    // aneis flutuantes e pulsacao de luz no rodape
-    int r = 24 + ms / 35 % 12;
-    menu_ring(c, 410 + ms / 19 % 22, 390, r, ms / 50);
-    menu_ring(c, 350, 590 - ms / 70 % 24, 30, ms / 35);
-    glow_dot(c, 402, 310, 20 + pulse / 10, pulse / 3);
-    // scanlines e falha curta para dar textura CRT sem custo de video extra
     if (ms % 2400 < 100) {
-        int y = 260 + ms / 8 % 360;
-        blend(c, 0, y, W, 3, 0xFFFF2020, 95);
+        const int y = 270 + ms / 8 % 360;
+        blend(c, 0, y, W, 3, 0xFFFF2028, 95);
     }
-    for (int y = 0; y < H; y += 4) blend(c, 0, y, W, 1, 0xFF000000, 30);
+    for (int y = 0; y < H; y += 4) blend(c, 0, y, W, 1, 0xFF000000, 24);
 }
 
 static const int lane_x[4] = { 0, 125, 250, 375 };
