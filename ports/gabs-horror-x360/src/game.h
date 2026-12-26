@@ -10,7 +10,7 @@
 #define H 720
 typedef struct { int w, h; uint32_t *px; } Image;
 #define MAX_SONGS 128
-typedef struct { char name[48], audio[32], chart[48], world_file[16]; int scene; char dir[128]; int psych; } Song;
+typedef struct { char name[48], audio[48], chart[48], world_file[16]; int scene; char dir[128]; int psych; char folder[48]; } Song;
 typedef struct { int x, y; Image im; } Frame;
 typedef struct { int n, fps; Frame *f; } Anim;
 typedef struct { Image bg; Anim anim[3][5]; int lane[3], start[3], until[3]; } Scene; // gf, oponente, jogador
@@ -250,38 +250,43 @@ static void rect(uint32_t *c, int x, int y, int w, int h, uint32_t color)
 	for (int j = y < 0 ? 0 : y; j < y + h && j < H; j++)
 		for (int i = x < 0 ? 0 : x; i < x + w && i < W; i++) c[j * W + i] = color;
 }
+/* Recorta uma vez e mistura sem divisoes: e o que mais pesa em cada quadro (notas e personagens). */
 static void sprite(uint32_t *c, const Image *im, int sx, int sy, int w, int h, int x, int y, uint32_t tint)
 {
-	for (int j = 0; j < h; j++) {
-		if (y + j < 0 || y + j >= H) continue;
-		for (int i = 0; i < w; i++) {
-			if (x + i < 0 || x + i >= W) continue;
-			uint32_t s = im->px[(sy + j) * im->w + sx + i], a = (s >> 24) * (tint >> 24) / 255;
+	const int i0 = x < 0 ? -x : 0, i1 = x + w > W ? W - x : w;
+	const int j0 = y < 0 ? -y : 0, j1 = y + h > H ? H - y : h;
+	const uint32_t ta = tint >> 24, tr = (tint >> 16 & 255) + 1, tg = (tint >> 8 & 255) + 1, tb = (tint & 255) + 1;
+	const int plain = tint == 0xFFFFFFFF;
+	for (int j = j0; j < j1; j++) {
+		const uint32_t *src = im->px + (size_t)(sy + j) * im->w + sx;
+		uint32_t *dst = c + (y + j) * W + x;
+		for (int i = i0; i < i1; i++) {
+			uint32_t s = src[i], a = s >> 24;
 			if (!a) continue;
-			uint32_t *d = &c[(y + j) * W + x + i];
-			if (a == 255) { *d = (s & 0x00FFFFFF) | 0xFF000000; continue; }
+			if (!plain) {
+				a = a * (ta + 1) >> 8;
+				s = ((s >> 16 & 255) * tr >> 8) << 16 | ((s >> 8 & 255) * tg >> 8) << 8 | (s & 255) * tb >> 8;
+				if (!a) continue;
+			}
+			if (a == 255) { dst[i] = s | 0xFF000000; continue; }
+			const uint32_t d = dst[i];
 			if (transparent_canvas) {
-				const uint32_t da = *d >> 24;
-				const uint32_t oa = a + (da * (255 - a) + 127) / 255;
+				const uint32_t da = d >> 24, oa = a + (da * (255 - a) + 127) / 255;
 				uint32_t out = oa << 24;
 				for (int k = 0; k < 24; k += 8) {
-					const uint32_t sc = (s >> k & 255) * (tint >> k & 255) / 255;
-					const uint32_t dc = *d >> k & 255;
-					const uint32_t premul = sc * a + (dc * da * (255 - a) + 127) / 255;
+					const uint32_t premul = (s >> k & 255) * a + ((d >> k & 255) * da * (255 - a) + 127) / 255;
 					out |= (oa ? (premul + oa / 2) / oa : 0) << k;
 				}
-				*d = out;
+				dst[i] = out;
 			} else {
-				uint32_t out = 0xFF000000;
-				for (int k = 0; k < 24; k += 8) {
-					uint32_t v = (s >> k & 255) * (tint >> k & 255) / 255;
-					out |= (v * a + (*d >> k & 255) * (255 - a)) / 255 << k;
-				}
-				*d = out;
+				const uint32_t f = a + (a >> 7), r = 256 - f;
+				dst[i] = 0xFF000000 | ((((s & 0xFF00FF) * f + (d & 0xFF00FF) * r) >> 8) & 0xFF00FF)
+					| ((((s & 0x00FF00) * f + (d & 0x00FF00) * r) >> 8) & 0x00FF00);
 			}
 		}
 	}
 }
+static int stage_beat_ms; // fases com .fx: animacao parada no tempo da musica
 static void draw_chars(uint32_t *out, const Scene *s, int now)
 {
 	for (int c = 0; c < 3; c++) {
@@ -289,6 +294,10 @@ static void draw_chars(uint32_t *out, const Scene *s, int now)
 		const Anim *a = &s->anim[c][singing ? s->lane[c] : 0];
 		if (!a->n) continue;
 		int i = (singing ? now - s->start[c] : now) * a->fps / 1000;
+		if (!singing && stage_beat_ms && now > 0) { // Coringa: um ciclo a cada 2 batidas; os outros, a cada batida
+			const int cycle = stage_beat_ms * (c == 1 ? 2 : 1);
+			i = now % cycle * a->n / cycle;
+		}
 		i = i < 0 ? 0 : singing ? (i < a->n ? i : a->n - 1) : i % a->n;
 		sprite(out, &a->f[i].im, 0, 0, a->f[i].im.w, a->f[i].im.h, a->f[i].x, a->f[i].y, 0xFFFFFFFF);
 	}
@@ -667,11 +676,12 @@ static void blend(uint32_t *c, int x, int y, int w, int h, uint32_t color, unsig
 			}
 		}
 }
+#include "stagefx.h"
 static void draw_background(uint32_t *c, const uint32_t *bg, int now)
 {
 	// balanco lento da camera (desligado na otimizacao maxima)
 	int k = now / 12 % 1024;
-	const int shift = fx_opt < 3 ? (k < 512 ? k : 1023 - k) / 32 - 8 : 0;
+	const int shift = fx_opt < 3 && !stagefx.on ? (k < 512 ? k : 1023 - k) / 32 - 8 : 0;
 	for (int y = 0; y < H; y++) {
 		uint32_t *d = c + y * W;
 		const uint32_t *s = bg + y * W;
@@ -693,7 +703,11 @@ static void draw_play_layer(uint32_t *c, const Assets *a, const Note *n, int cou
 	static const uint32_t color[4] = { 0xFFC24B99, 0xFF00C0FF, 0xFF12FA05, 0xFFF9393F };
 	if (with_background) draw_background(c, scene && scene->bg.px ? scene->bg.px : a->stage.px, now);
 	else memset(c, 0, W * H * sizeof *c);
+	if (with_background) stagefx_weather(c, now, fx_opt);
 	if (scene) draw_chars(c, scene, now);
+	// com legenda, as setas do Coringa nao sao desenhadas: o espaco embaixo dele fica livre
+	const int subtitled = stagefx.nsubs > 0;
+	if (subtitled) player_only = 0;
 	if (p->misses > fx_misses) fx_miss_at = now;
 	fx_misses = p->misses;
 	// Layout solo: quatro colunas centralizadas, sem o campo do oponente.
@@ -705,7 +719,7 @@ static void draw_play_layer(uint32_t *c, const Assets *a, const Note *n, int cou
 			blend(c, player_x + lane_x[l] - 55, down_scroll ? H - 570 : 110, 110, 460, color[l], 36);
 			if (fx_opt < 2) center(c, &a->glow[l], player_x + lane_x[l], SY(110), 0xFFFFFFFF);
 		}
-		if (!player_only) center(c, &a->rec[l], 120 + lane_x[l], SY(110), 0xFF808080);
+		if (!player_only && !subtitled) center(c, &a->rec[l], 120 + lane_x[l], SY(110), 0xFF808080);
 		center(c, &a->rec[l], player_x + lane_x[l], SY(110), held >> l & 1 ? 0xFFFFFFFF : now - fx_miss_at < 180 ? 0xFFFF4040 : 0xFF909090);
 	}
 	// O chart e ordenado por tempo: pula notas antigas fora da janela visivel.
@@ -714,7 +728,7 @@ static void draw_play_layer(uint32_t *c, const Assets *a, const Note *n, int cou
 		if (dt > 1100) break;
 		if (dt + n[i].len < -200) continue;
 		const int l = n[i].lane, player = n[i].player;
-		if (player_only && !player) continue;
+		if ((player_only || subtitled) && !player) continue;
 		int x = (player ? player_x : 120) + lane_x[l], y = 110 + dt * 6 / 10;
 		if (n[i].len && !avoid(&n[i])) {
 			const int top = y < 110 ? 110 : y, end = 110 + (dt + n[i].len) * 6 / 10;
@@ -735,7 +749,7 @@ static void draw_play_layer(uint32_t *c, const Assets *a, const Note *n, int cou
 			center(c, &a->special[kind - 1 > 3 ? 3 : kind - 1][l], x, y, 0xFFFFFFFF);
 		} else { // notas normais e eventos visuais sem sprite proprio usam a seta da faixa
 			if (fx_opt == 0 && player) center(c, &a->glow[l], x, y, 0xFF909090);
-			center(c, &a->note[l], x, y, 0xFFFFFFFF);
+			center(c, player && stagefx.note[l].px ? &stagefx.note[l] : &a->note[l], x, y, 0xFFFFFFFF);
 		}
 	}
 	// explosoes de acerto: clarao e particulas
@@ -752,13 +766,15 @@ static void draw_play_layer(uint32_t *c, const Assets *a, const Note *n, int cou
 			blend(c, cx + dir[k][0] * r / 10, SY(110) + dir[k][1] * r / 10 + age * age / 1500, size, size, k & 1 ? 0xFFFFFFFF : color[l], fade);
 		}
 	}
+	stagefx_events(c, a, n, count, p, now);
+	stagefx_subtitle(c, now);
 	char s[64];
 	snprintf(s, sizeof s, "PONTOS %d  COMBO %d  ERROS %d", p->score, p->combo, p->misses);
-	const int hud = down_scroll ? -610 : 0;
-	blend(c, 340, 632 + hud, 600, 70, 0xFF000000, 150);
-	text(c, a, 360, 670 + hud, 0xFFFFFFFF, s);
-	rect(c, 340, 640 + hud, 600, 18, 0xFFB02020);
-	rect(c, 340, 640 + hud, (int)(600 * p->health), 18, 0xFF30D030);
+	const int hud = down_scroll ? -610 : 0, hx = subtitled ? 55 : 340; // com legenda, o placar sai de cima das notas
+	blend(c, hx, 632 + hud, 600, 70, 0xFF000000, 150);
+	text(c, a, hx + 20, 670 + hud, 0xFFFFFFFF, s);
+	rect(c, hx, 640 + hud, 600, 18, 0xFFB02020);
+	rect(c, hx, 640 + hud, (int)(600 * p->health), 18, 0xFF30D030);
 	big_text(c, a, 300, now - fx_miss_at < 180 ? 0xFFFF4040 : 0xFFFFFF40, 3, message);
 	if (dodge_active(p, now)) {
 		blend(c, 1100, 340, 150, 42, 0xFF9A0C0C, 210);

@@ -169,7 +169,7 @@ static Note *psych_chart(const char *path, int *count)
 }
 // ---- audio OGG (Inst + Voices), convertido para 48 kHz ----
 typedef struct { stb_vorbis *v; char *mem; float buf[2048], a[2], b[2]; int have, pos, done; double frac, step; } Track;
-static Track psych_track[2];
+static Track psych_track[3]; // instrumental, voz (ou voz do jogador), voz do oponente
 static void track_close(Track *t) { if (t->v) stb_vorbis_close(t->v); free(t->mem); memset(t, 0, sizeof *t); }
 static int track_read(Track *t, float out[2])
 {
@@ -207,15 +207,23 @@ static int track_next(Track *t, float out[2])
 	}
 	return 1;
 }
-static void psych_audio_close(void) { track_close(&psych_track[0]); track_close(&psych_track[1]); }
+static void psych_audio_close(void) { for (int i = 0; i < 3; i++) track_close(&psych_track[i]); }
+// song == 0: mod "solto", com Inst.ogg na propria pasta
 static int psych_audio_open(const char *dir, const char *song)
 {
-	char path[256];
+	char base[192], path[256];
 	psych_audio_close();
-	snprintf(path, sizeof path, "%ssongs" PSEP "%s" PSEP "Inst.ogg", dir, song);
+	if (song) snprintf(base, sizeof base, "%ssongs" PSEP "%s" PSEP, dir, song);
+	else snprintf(base, sizeof base, "%s", dir);
+	snprintf(path, sizeof path, "%sInst.ogg", base);
 	if (!track_open(&psych_track[0], path)) return 0;
-	snprintf(path, sizeof path, "%ssongs" PSEP "%s" PSEP "Voices.ogg", dir, song);
-	track_open(&psych_track[1], path); // opcional
+	snprintf(path, sizeof path, "%sVoices.ogg", base);
+	if (!track_open(&psych_track[1], path)) { // Psych 0.7+: vozes separadas
+		snprintf(path, sizeof path, "%sVoices-Player.ogg", base);
+		track_open(&psych_track[1], path);
+		snprintf(path, sizeof path, "%sVoices-Opponent.ogg", base);
+		track_open(&psych_track[2], path);
+	}
 	return 1;
 }
 static int psych_next(float out[2])
@@ -223,6 +231,7 @@ static int psych_next(float out[2])
 	out[0] = out[1] = 0;
 	const int alive = track_next(&psych_track[0], out);
 	track_next(&psych_track[1], out);
+	track_next(&psych_track[2], out);
 	for (int c = 0; c < 2; c++) out[c] = out[c] > 1 ? 1 : out[c] < -1 ? -1 : out[c];
 	return alive;
 }
@@ -234,7 +243,8 @@ static uint32_t *psych_background(const char *dir, const char *song)
 		char path[256];
 		long size;
 		int w, h, c;
-		snprintf(path, sizeof path, "%sdata" PSEP "%s" PSEP "%s", dir, song, name[i]);
+		if (song) snprintf(path, sizeof path, "%sdata" PSEP "%s" PSEP "%s", dir, song, name[i]);
+		else snprintf(path, sizeof path, "%s%s", dir, name[i]);
 		unsigned char *file = (unsigned char *)psych_slurp(path, &size, 16 * 1024 * 1024);
 		if (!file) continue;
 		unsigned char *rgb = stbi_info_from_memory(file, (int)size, &w, &h, &c) && w <= 4096 && h <= 4096
@@ -272,33 +282,83 @@ static int psych_pick_chart(const char *folder, const char *song, char *chart, s
 	closedir(d);
 	return best;
 }
+static int psych_add(Song *songs, int *count, int cap, const char *title, const char *mod)
+{
+	if (*count >= cap) return 0;
+	Song *s = &songs[*count];
+	snprintf(s->name, sizeof s->name, "MOD %.43s", title);
+	for (int i = 0; i < *count; i++)
+		if (!strcmp(songs[i].name, s->name)) { snprintf(s->name, sizeof s->name, "MOD %.20s (%.18s)", title, mod); break; }
+	for (int i = 0; i < *count; i++)
+		if (!strcmp(songs[i].name, s->name)) return 0;
+	s->scene = -1;
+	(*count)++;
+	return 1;
+}
+// pasta com data\ e songs\ (Psych, Kade e o FNF base)
+static int psych_scan_base(const char *dir, const char *mod, Song *songs, int *count, int cap)
+{
+	char data[176], folder[240], path[320];
+	const int before = *count;
+	struct dirent *song;
+	snprintf(data, sizeof data, "%sdata", dir);
+	void *d = opendir(data);
+	if (!d) return 0;
+	while ((song = readdir(d)) && *count < cap) {
+		Song s = { 0 };
+		if (song->d_name[0] == '.' || strlen(song->d_name) >= sizeof s.folder) continue;
+		snprintf(folder, sizeof folder, "%s" PSEP "%s", data, song->d_name);
+		if (!psych_pick_chart(folder, song->d_name, s.chart, sizeof s.chart)) continue;
+		snprintf(s.folder, sizeof s.folder, "%s", song->d_name);
+		snprintf(s.audio, sizeof s.audio, "%s", song->d_name);
+		snprintf(path, sizeof path, "%ssongs" PSEP "%s" PSEP "Inst.ogg", dir, s.audio);
+		if (!psych_exists(path)) { // "Dad Battle" em data e "dad-battle" em songs
+			for (char *p = s.audio; *p; p++) *p = *p == ' ' ? '-' : *p >= 'A' && *p <= 'Z' ? *p + 32 : *p;
+			snprintf(path, sizeof path, "%ssongs" PSEP "%s" PSEP "Inst.ogg", dir, s.audio);
+			if (!psych_exists(path)) continue;
+		}
+		snprintf(s.dir, sizeof s.dir, "%s", dir);
+		s.psych = 1;
+		if (psych_add(songs, count, cap, song->d_name, mod)) {
+			snprintf(s.name, sizeof s.name, "%s", songs[*count - 1].name);
+			s.scene = -1;
+			songs[*count - 1] = s;
+		}
+	}
+	closedir(d);
+	return *count - before;
+}
+// pasta solta: Inst.ogg + chart .json direto dentro dela
+static void psych_scan_flat(const char *dir, const char *mod, Song *songs, int *count, int cap)
+{
+	char path[192], folder[128];
+	Song s = { 0 };
+	snprintf(path, sizeof path, "%sInst.ogg", dir);
+	snprintf(folder, sizeof folder, "%.*s", (int)strlen(dir) - 1, dir);
+	if (!psych_exists(path) || !psych_pick_chart(folder, mod, s.chart, sizeof s.chart)) return;
+	snprintf(s.dir, sizeof s.dir, "%s", dir);
+	s.psych = 2;
+	if (psych_add(songs, count, cap, mod, mod)) {
+		snprintf(s.name, sizeof s.name, "%s", songs[*count - 1].name);
+		s.scene = -1;
+		songs[*count - 1] = s;
+	}
+}
 static void psych_scan(const char *mods, Song *songs, int *count, int cap)
 {
+	struct dirent *mod;
+	char dir[128];
+	snprintf(dir, sizeof dir, "%s" PSEP, mods);
+	psych_scan_base(dir, "mods", songs, count, cap); // data\ e songs\ jogados direto em mods
 	void *root = opendir(mods);
-	struct dirent *mod, *song;
 	if (!root) return;
 	while ((mod = readdir(root)) && *count < cap) {
-		char dir[128], data[160], folder[224], path[256];
-		if (mod->d_name[0] == '.' || snprintf(dir, sizeof dir, "%s" PSEP "%s" PSEP, mods, mod->d_name) >= (int)sizeof dir - 1) continue;
-		snprintf(data, sizeof data, "%sdata", dir);
-		void *d = opendir(data);
-		if (!d) continue;
-		while ((song = readdir(d)) && *count < cap) {
-			Song s = { 0 };
-			if (song->d_name[0] == '.' || strlen(song->d_name) >= sizeof s.audio) continue;
-			snprintf(path, sizeof path, "%ssongs" PSEP "%s" PSEP "Inst.ogg", dir, song->d_name);
-			snprintf(folder, sizeof folder, "%s" PSEP "%s", data, song->d_name);
-			if (!psych_exists(path) || !psych_pick_chart(folder, song->d_name, s.chart, sizeof s.chart)) continue;
-			snprintf(s.name, sizeof s.name, "MOD %s", song->d_name);
-			for (int i = 0; i < *count; i++)
-				if (!strcmp(songs[i].name, s.name)) { snprintf(s.name, sizeof s.name, "MOD %.20s (%.20s)", song->d_name, mod->d_name); break; }
-			snprintf(s.audio, sizeof s.audio, "%s", song->d_name);
-			snprintf(s.dir, sizeof s.dir, "%s", dir);
-			s.scene = -1;
-			s.psych = 1;
-			songs[(*count)++] = s;
-		}
-		closedir(d);
+		if (mod->d_name[0] == '.' || !strcmp(mod->d_name, "data") || !strcmp(mod->d_name, "songs")) continue;
+		if (snprintf(dir, sizeof dir, "%s" PSEP "%s" PSEP, mods, mod->d_name) >= (int)sizeof dir - 10) continue;
+		if (psych_scan_base(dir, mod->d_name, songs, count, cap)) continue;
+		psych_scan_flat(dir, mod->d_name, songs, count, cap);
+		strcat(dir, "assets" PSEP); // jogo/mod completo com pasta assets
+		psych_scan_base(dir, mod->d_name, songs, count, cap);
 	}
 	closedir(root);
 }

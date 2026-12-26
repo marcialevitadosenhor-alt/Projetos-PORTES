@@ -2,6 +2,12 @@
 
 Original: GDevelop (JavaScript, PixiJS/Three.js) em Electron. Nao ha codigo nativo para recompilar: o runtime precisa ser reescrito.
 
+## Circo dos Horrores 3 (Coringa x Boyfriend)
+- Substitui a fase de Natal: turnos, o Coringa com a voz original e o Boyfriend respondendo em bips sintetizados na mesma melodia.
+- `tools/make_natal.py` gera audio, chart e modelo de legenda (PC; separacao de voz com MDX-Net); `tools/natal_stage.py` monta a fase no build.
+- Legendas: editar `assets/natal/natal_coringa.sub` (ou `data\natal_coringa.sub` no console). `?` aparece como [REVISAR TRECHO n].
+- Ainda nao testado em console.
+
 ## Manifestos de musicas e fases 3D
 - O quinto campo opcional de cada linha de `songs.txt` associa explicitamente a musica a um arquivo SCN1, por exemplo `Nome|audio|0|chart|w12.scn`. Os formatos antigos de tres e quatro campos continuam aceitos.
 - O campo de fase e o catalogo `worlds.txt` aceitam apenas nomes simples terminados em `.scn`, com letras, numeros, hifen e sublinhado no nome (ate 15 caracteres no total); caminhos, barras e sequencias de diretorio sao rejeitados antes de abrir arquivos.

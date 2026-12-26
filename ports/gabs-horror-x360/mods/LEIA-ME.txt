@@ -1,0 +1,18 @@
+MODS - e so copiar a pasta do mod para dentro de "mods" e abrir o jogo de novo (nao precisa de outro XEX).
+
+Formatos reconhecidos (musica em OGG, chart em JSON):
+  mods\MeuMod\data\<musica>\<musica>.json   +  mods\MeuMod\songs\<musica>\Inst.ogg     (Psych / Kade)
+  mods\MeuMod\assets\data\... e assets\songs\...                                      (jogo/mod completo)
+  mods\data\... e mods\songs\...                                                      (jogado direto em mods)
+  mods\MeuMod\Inst.ogg + MeuMod.json                                                  (pasta solta)
+Vozes (opcional): Voices.ogg ou Voices-Player.ogg + Voices-Opponent.ogg, junto do Inst.ogg.
+Extras (opcional) na pasta data\<musica>\ (ou na pasta solta):
+  fundo.png / fundo.jpg   cenario
+  fase.sub                legendas  "inicio_ms|fim_ms|texto"
+  fase.fx                 liga neve/luzes (conteudo: duracao da batida em ms)
+  fase.n0 ... fase.n3     sprites das notas (formato .raw do jogo)
+
+Nao sao lidos: mods em ZIP/7Z (extraia antes), scripts Lua/HScript e personagens do mod.
+
+LEGENDAS DO CORINGA
+  Edite data\natal_coringa.sub num editor de texto (salve em UTF-8) e troque cada ? pela frase.

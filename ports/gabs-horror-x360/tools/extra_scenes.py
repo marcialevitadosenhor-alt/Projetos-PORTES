@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Presente de Natal (Coringa x Boyfriend), rostos no lugar das fotos e personagens da Chara.
+"""Circo dos Horrores 3 (Coringa x Boyfriend), rostos no lugar das fotos e personagens da Chara.
 uso: extra_scenes.py <data> [zip do mod Chara]"""
-import sys, io, json, math, struct, random, pathlib, zipfile, subprocess, xml.etree.ElementTree as ET
-from PIL import Image, ImageDraw, ImageFilter
+import sys, io, json, struct, pathlib, zipfile, xml.etree.ElementTree as ET
+from PIL import Image
 
 out = pathlib.Path(sys.argv[1])
 PNG = pathlib.Path(__file__).parent.parent / "assets" / "png"
@@ -53,79 +53,12 @@ for scene, name in ((0, "coringa_noel"), (2, "coringa_riso"), (4, "coringa_serio
     chars[1] = head(name, x, y, im.width, im.height)
     write_spr(p, chars)
 
-# 2) fase de presente
-def stage():
-    bg = Image.new("RGBA", (1280, 720))
-    d = ImageDraw.Draw(bg)
-    for x in range(0, 1280, 8):  # cortina vermelha
-        v = int(70 + 45 * math.sin(x / 38))
-        d.rectangle((x, 0, x + 7, 560), fill=(v, 6, 14, 255))
-    d.rectangle((0, 560, 1280, 720), fill=(40, 22, 16, 255))
-    light = Image.new("RGBA", bg.size)
-    ld = ImageDraw.Draw(light)
-    for cx in (290, 990):
-        ld.polygon([(cx - 30, 0), (cx + 30, 0), (cx + 230, 650), (cx - 230, 650)], fill=(255, 240, 200, 45))
-    bg.alpha_composite(light.filter(ImageFilter.GaussianBlur(14)))
-    d = ImageDraw.Draw(bg)
-    rnd = random.Random(25)
-    for x in range(20, 1280, 46):
-        y = 22 + int(16 * math.sin(x / 90))
-        d.ellipse((x - 9, y - 9, x + 9, y + 9), fill=rnd.choice([(255, 60, 60), (80, 255, 90), (255, 220, 60), (80, 170, 255)]))
-    for _ in range(260):
-        x, y, r = rnd.randrange(1280), rnd.randrange(720), rnd.choice([1, 1, 2, 3])
-        d.ellipse((x - r, y - r, x + r, y + r), fill=(235, 240, 255, 255))
-    return bg
-
-number = 1 + max(int(p.stem[1:]) for p in out.glob("s*.spr"))
+# 2) Circo dos Horrores 3: Coringa x Boyfriend (musica do usuario)
+sys.path.insert(0, str(pathlib.Path(__file__).parent))
+import natal_stage
 bf = read_spr(out / "s0.spr")[2]
-joker = head("coringa_noel", 110, 170, 430, 470)
-raw_image(out / f"s{number}.bg", stage())
-write_spr(out / f"s{number}.spr", [None, joker, bf])
-
-# musica: Jingle Bells (dominio publico) em tom sombrio, sintetizada aqui
-RATE, BEAT = 48000, 60 / 132
-E_, G_, C_, D_, F_, B_ = 311.13, 392.00, 261.63, 293.66, 349.23, 246.94  # Mi vira Mi bemol
-A_ = [(E_, 1), (E_, 1), (E_, 2), (E_, 1), (E_, 1), (E_, 2), (E_, 1), (G_, 1), (C_, 1.5), (D_, .5), (E_, 4),
-      (F_, 1), (F_, 1), (F_, 1.5), (F_, .5), (F_, 1), (E_, 1), (E_, 1), (E_, .5), (E_, .5)]
-melody = A_ + [(E_, 1), (D_, 1), (D_, 1), (E_, 1), (D_, 2), (G_, 2)] + A_ + [(G_, 1), (G_, 1), (F_, 1), (D_, 1), (C_, 4)]
-melody = melody * 2
-total = 4 + sum(b for _, b in melody) + 2
-pcm = [0.0] * int(total * BEAT * RATE)
-def tone(start, dur, freq, vol, square=False):
-    a = int(start * BEAT * RATE)
-    n = int(dur * BEAT * RATE)
-    for i in range(min(n, len(pcm) - a)):
-        env = min(1, i / 300) * (1 - i / n) ** .6
-        s = math.sin(2 * math.pi * freq * i / RATE)
-        pcm[a + i] += vol * env * ((1 if s > 0 else -1) * .5 + s * .5 if square else s)
-for b in range(int(total)):
-    tone(b, .4, 62 if b % 2 == 0 else 190, .28 if b % 2 == 0 else .12)  # batida
-    tone(b, 1, (65.41, 98.0, 87.31, 98.0)[(b // 4) % 4], .16, True)  # baixo
-notes, t = [], 4.0
-lanes = {B_: 0, C_: 0, D_: 1, E_: 2, F_: 3, G_: 3}
-for i, (freq, beats) in enumerate(melody):
-    half = i < len(melody) // 2  # primeira volta: chama e resposta; segunda: os dois juntos
-    player = int((t - 4) % 8 >= 4)
-    tone(t, beats * .95, freq * (1 if player else .5), .22, True)
-    tone(t, beats * .95, freq * 2, .08)
-    hold = int((beats - .5) * BEAT * 1000) if beats >= 2 else 0
-    lane = (lanes[freq] + (i // 3 if not half else 0)) % 4
-    notes.append((round(t * BEAT * 1000), hold, lane, 0, player))
-    if not half:
-        notes.append((round(t * BEAT * 1000), hold, (lane + 2) % 4, 0, 1 - player))
-    t += beats
-wav = subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-f", "s16le", "-ar", str(RATE), "-ac", "1", "-i", "-",
-                      "-ac", "2", "-c:a", "adpcm_ima_wav", out / "natal_coringa.wav"],
-                     input=struct.pack(f"<{len(pcm)}h", *[int(max(-1, min(1, v)) * 30000) for v in pcm]), check=True)
-notes.sort()
-(out / "Coringa vs Boyfriend.chr").write_bytes(struct.pack(">4sI", b"CHR1", len(notes)) +
-                                               b"".join(struct.pack(">IHBBB3x", *n) for n in notes))
-splash = stage()
-art = Image.open(PNG / "coringa_noel.png").convert("RGBA")
-art.thumbnail((700, 590), Image.LANCZOS)
-splash.alpha_composite(art, ((1280 - art.width) // 2, 20))
-raw_image(out / "natal_coringa.load", splash)
-extra = [f"Coringa vs Boyfriend|natal_coringa|{number}\n"]
+extra = [natal_stage.build(out, bf, raw_image, write_spr)]
+number = int(extra[0].split("|")[2])
 
 # 3) personagens do mod Chara
 def sparrow(z, base, name):
@@ -201,4 +134,3 @@ if len(sys.argv) > 2 and sys.argv[2]:
 
 songs = (out / "songs.txt").read_text(encoding="utf-8").splitlines()
 (out / "songs.txt").write_text("".join(extra) + "".join(chara_lines.get(l, l) + "\n" for l in songs), encoding="utf-8")
-print("Fase de Natal:", len(notes), "notas, cena", extra[0].split("|")[2].strip())

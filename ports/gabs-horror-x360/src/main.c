@@ -309,7 +309,12 @@ static int show(void)
 	if (!NT_SUCCESS(xsdk_present_begin(&address, 5000))) return 0;
 	// a tela le cada pixel como B,G,R,A na memoria: sem inverter, tudo sai com filtro azul.
 	// Cada quadro redesenha o canvas inteiro, entao pode inverter no proprio buffer.
-	for (int i = 0; i < W * H; i++) canvas[i] = __builtin_bswap32(canvas[i]);
+	for (uint32_t *px = canvas, *end = canvas + W * H; px < end; px += 8) { // 8 por volta
+		px[0] = __builtin_bswap32(px[0]); px[1] = __builtin_bswap32(px[1]);
+		px[2] = __builtin_bswap32(px[2]); px[3] = __builtin_bswap32(px[3]);
+		px[4] = __builtin_bswap32(px[4]); px[5] = __builtin_bswap32(px[5]);
+		px[6] = __builtin_bswap32(px[6]); px[7] = __builtin_bswap32(px[7]);
+	}
 	xsdk_texture_attach(&frame, xsdk_present_pixels(address));
 	xsdk_texture_upload_rows(&frame, 0, 0, H, canvas, W * 4);
 	xsdk_present_end();
@@ -385,9 +390,10 @@ static const char *play(const Song *s)
 	song_psych = s->psych;
 	if (s->psych) { // mod solto na pasta: le o JSON e o OGG originais
 		char json[256];
-		snprintf(json, sizeof json, "%sdata\\%s\\%s.json", song_dir, s->audio, s->chart);
+		if (s->psych == 2) snprintf(json, sizeof json, "%s%s.json", song_dir, s->chart);
+		else snprintf(json, sizeof json, "%sdata\\%s\\%s.json", song_dir, s->folder, s->chart);
 		n = psych_chart(json, &count);
-		if (!n || !psych_audio_open(song_dir, s->audio)) {
+		if (!n || !psych_audio_open(song_dir, s->psych == 2 ? 0 : s->audio)) {
 			xsdk_log_write("mod: falhou %s (%s)", json, n ? "Inst.ogg" : "chart");
 			free(n);
 			return "Falha ao carregar o mod";
@@ -424,8 +430,15 @@ static const char *play(const Song *s)
 		char bg_name[48];
 		snprintf(bg_name, sizeof bg_name, "%s.bg", s->audio); // fundo proprio da faixa de mod, se houver
 		if (s->psych) {
-			if ((scene.bg.px = psych_background(song_dir, s->audio))) { scene.bg.w = W; scene.bg.h = H; }
+			if ((scene.bg.px = psych_background(song_dir, s->psych == 2 ? 0 : s->folder))) { scene.bg.w = W; scene.bg.h = H; }
 		} else if (load_image(&scene.bg, song_dir, bg_name) && (scene.bg.w != W || scene.bg.h != H)) free_scene(&scene);
+	}
+	{ // legendas, sprites das notas e efeitos proprios da faixa
+		char prefix[224];
+		if (s->psych == 2) snprintf(prefix, sizeof prefix, "%sfase", song_dir);
+		else if (s->psych) snprintf(prefix, sizeof prefix, "%sdata\\%s\\fase", song_dir, s->folder);
+		else snprintf(prefix, sizeof prefix, "%s%s", song_dir, s->audio);
+		stagefx_load(prefix, DATA_DIR);
 	}
 	WorldRuntime world = { 0 };
 	int world_loaded = 0;
@@ -607,6 +620,7 @@ close_file:
 	if (song.f) fclose(song.f);
 	song.f = 0;
 	psych_audio_close();
+	stagefx_free();
 	free(n);
 	if (finished) {
 		const int i = library_original_index(s), record = !training && finished == 2 && p.score > records[i];
