@@ -5,6 +5,7 @@
 #include "adpcm.h"
 #include "game.h"
 #include "psych.h"
+#include "modfx.h"
 #include "world.h"
 #include "qt_draw.h"
 #include "xsdk/audio.h"
@@ -388,7 +389,7 @@ static const char *play(const Song *s)
 	int count = 0;
 	Note *n;
 	song_psych = s->psych;
-	note_px = 0.6f;
+	note_px = 0.85f; // musicas nativas um pouco mais rapidas
 	if (s->psych) { // mod solto na pasta: le o JSON e o OGG originais
 		char json[256];
 		if (s->psych == 2) snprintf(json, sizeof json, "%s%s.json", song_dir, s->chart);
@@ -441,6 +442,11 @@ static const char *play(const Song *s)
 		else if (s->psych) snprintf(prefix, sizeof prefix, "%sdata\\%s\\fase", song_dir, s->folder);
 		else snprintf(prefix, sizeof prefix, "%s%s", song_dir, s->audio);
 		stagefx_load(prefix, DATA_DIR);
+	}
+	if (s->psych == 1) { // personagens, videos e eventos convertidos do mod
+		char dir[224];
+		snprintf(dir, sizeof dir, "%sdata\\%s\\", song_dir, s->folder);
+		modfx_load(dir, &scene);
 	}
 	WorldRuntime world = { 0 };
 	int world_loaded = 0;
@@ -580,6 +586,7 @@ static const char *play(const Song *s)
 			camera_input.gamepad.buttons = 0;
 			world_runtime_update(&world, &camera_input);
 		}
+		modfx_update(&scene, now);
 		if (world_loaded)
 			draw_play_overlay(canvas, &assets, n, count, &p, now, held, !paused && now < rating_until ? rating : "", &scene, cfg.player_only);
 		else
@@ -622,6 +629,7 @@ close_file:
 	if (song.f) fclose(song.f);
 	song.f = 0;
 	psych_audio_close();
+	modfx_free();
 	stagefx_free();
 	free(n);
 	if (finished) {

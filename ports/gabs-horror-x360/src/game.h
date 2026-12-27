@@ -705,7 +705,30 @@ static void shade(uint32_t *c, int x0, int width)
 		for (uint32_t *p = c + y * W + x0, *e = p + width; p < e; p++)
 			*p = 0xFF000000 | (((*p >> 1) & 0x7F7F7F) + ((*p >> 3) & 0x1F1F1F));
 }
-static float note_px = 0.6f; // pixels por ms; mods usam 0,45 x "speed" do chart, como o FNF
+/* efeitos dos mods soltos (preenchidos por modfx.h) */
+static struct { const uint16_t *video; uint32_t flash; int flash_at, flash_ms, bars, bars_from, bars_at; } mod_draw;
+static int mod_video(uint32_t *c)
+{
+	if (!mod_draw.video) return 0;
+	for (int y = 0; y < H; y++) {
+		const uint16_t *s = mod_draw.video + y / 2 * (W / 2);
+		uint32_t *d = c + y * W;
+		for (int x = 0; x < W / 2; x++) {
+			const uint32_t v = s[x], r = v >> 11, g = v >> 5 & 63, b = v & 31;
+			d[2 * x] = d[2 * x + 1] = 0xFF000000 | (r << 3 | r >> 2) << 16 | (g << 2 | g >> 4) << 8 | (b << 3 | b >> 2);
+		}
+	}
+	return 1;
+}
+static void mod_overlay(uint32_t *c, int now)
+{
+	const int age = now - mod_draw.flash_at, k = now - mod_draw.bars_at;
+	if (mod_draw.flash_ms > 0 && age >= 0 && age < mod_draw.flash_ms)
+		blend(c, 0, 0, W, H, mod_draw.flash, 220 - 220 * age / mod_draw.flash_ms);
+	const int h = k >= 200 ? mod_draw.bars : mod_draw.bars_from + (mod_draw.bars - mod_draw.bars_from) * (k < 0 ? 0 : k) / 200;
+	if (h > 0) { rect(c, 0, 0, W, h, 0xFF000000); rect(c, 0, H - h, W, h, 0xFF000000); }
+}
+static float note_px = 0.85f; // pixels por ms; mods usam 0,45 x "speed" do chart, como o FNF
 // cauda com as texturas do FNF, linha a linha (espelha sozinha no downscroll)
 static void hold_art(uint32_t *c, const Image *piece, const Image *tail, int x, int top, int end, uint32_t alpha)
 {
@@ -720,10 +743,13 @@ static void hold_art(uint32_t *c, const Image *piece, const Image *tail, int x, 
 static void draw_play_layer(uint32_t *c, const Assets *a, const Note *n, int count, const Play *p, int now, unsigned held, const char *message, const Scene *scene, int player_only, int with_background)
 {
 	static const uint32_t color[4] = { 0xFFC24B99, 0xFF00C0FF, 0xFF12FA05, 0xFFF9393F };
-	if (with_background) draw_background(c, scene && scene->bg.px ? scene->bg.px : a->stage.px, now);
-	else memset(c, 0, W * H * sizeof *c);
-	if (with_background) stagefx_weather(c, now, fx_opt);
-	if (scene) draw_chars(c, scene, now);
+	if (!with_background || !mod_video(c)) { // video do mod substitui o palco
+		if (with_background) draw_background(c, scene && scene->bg.px ? scene->bg.px : a->stage.px, now);
+		else memset(c, 0, W * H * sizeof *c);
+		if (with_background) stagefx_weather(c, now, fx_opt);
+		if (scene) draw_chars(c, scene, now);
+	}
+	mod_overlay(c, now);
 	// com legenda, as setas do Coringa nao sao desenhadas: o espaco embaixo dele fica livre
 	const int subtitled = stagefx.nsubs > 0;
 	if (subtitled) player_only = 0;
