@@ -24,15 +24,22 @@
 #endif
 #endif
 
+static char psych_why[64]; // motivo da ultima falha de chart, para o gabs.log
 static char *psych_slurp(const char *path, long *size, long limit)
 {
 	FILE *f = fopen(path, "rb");
-	if (!f) return 0;
+	if (!f) { snprintf(psych_why, sizeof psych_why, "nao abriu"); return 0; }
 	fseek(f, 0, SEEK_END);
 	const long n = ftell(f);
 	fseek(f, 0, SEEK_SET);
 	char *b = n > 0 && n < limit ? malloc(n + 1) : 0;
-	if (b && fread(b, 1, n, f) != (size_t)n) { free(b); b = 0; }
+	if (!b) snprintf(psych_why, sizeof psych_why, "tamanho %ld ou sem memoria", n);
+	long got = 0; // em blocos de 32 KB: nao depende de uma leitura grande unica no console
+	while (b && got < n) {
+		const size_t r = fread(b + got, 1, n - got < 32768 ? (size_t)(n - got) : 32768, f);
+		if (!r) { snprintf(psych_why, sizeof psych_why, "leu %ld de %ld bytes", got, n); free(b); b = 0; }
+		got += (long)r;
+	}
 	fclose(f);
 	if (b) { b[n] = 0; *size = n; }
 	return b;
@@ -73,6 +80,24 @@ static int js_more(Psych *j, char end)
 	if (*j->p == end) { j->p++; return 0; }
 	return *j->p != 0;
 }
+// numero JSON sem usar o strtod da libc do console
+static double js_number(const char *p)
+{
+	double v = 0, scale = 1;
+	const int neg = *p == '-';
+	if (neg) p++;
+	while (*p >= '0' && *p <= '9') v = v * 10 + (*p++ - '0');
+	if (*p == '.')
+		for (p++; *p >= '0' && *p <= '9'; p++) v += (*p - '0') * (scale /= 10);
+	if (*p == 'e' || *p == 'E') {
+		const int down = *++p == '-';
+		if (*p == '-' || *p == '+') p++;
+		int e = 0;
+		while (*p >= '0' && *p <= '9' && e < 400) e = e * 10 + (*p++ - '0');
+		while (e--) v = down ? v / 10 : v * 10;
+	}
+	return neg ? -v : v;
+}
 // [tempo, pista, duracao, "tipo"]; a pista fica crua ate sabermos o mustHitSection
 static void psych_note(Psych *j)
 {
@@ -81,7 +106,7 @@ static void psych_note(Psych *j)
 	if (!js_open(j, '[')) { js_skip(j); return; }
 	for (int i = 0; js_more(j, ']'); i++) {
 		const char *before = j->p;
-		if (i < 3 && *j->p != '"') v[i] = strtod(j->p, 0);
+		if (i < 3 && *j->p != '"') v[i] = js_number(j->p);
 		if (i == 3 && *j->p == '"') js_string(j, type, sizeof type);
 		else js_skip(j);
 		if (j->p == before) { j->p++; }
@@ -110,7 +135,7 @@ static void psych_object(Psych *j)
 		js_space(j);
 		if (*j->p == ':') j->p++;
 		js_space(j);
-		if (!strcmp(key, "speed")) { psych_speed = strtod(j->p, 0); js_skip(j); }
+		if (!strcmp(key, "speed")) { psych_speed = js_number(j->p); js_skip(j); }
 		else if (!strcmp(key, "mustHitSection")) { must = *j->p == 't'; js_skip(j); }
 		else if (!strcmp(key, "format") && *j->p == '"') {
 			char f[16];
@@ -155,7 +180,7 @@ static Note *psych_chart(const char *path, int *count)
 	j.p = !strncmp(text, "\xEF\xBB\xBF", 3) ? text + 3 : text;
 	psych_value(&j);
 	free(text);
-	if (!j.count) { free(j.n); return 0; }
+	if (!j.count) { snprintf(psych_why, sizeof psych_why, "0 notas em %ld bytes", size); free(j.n); return 0; }
 	qsort(j.n, j.count, sizeof *j.n, psych_order);
 	int kept = 0;
 	uint32_t last[8];
