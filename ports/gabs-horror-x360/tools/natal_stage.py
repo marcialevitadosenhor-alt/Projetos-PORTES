@@ -65,17 +65,23 @@ def joker():
     for i in range(70):
         fd.line((0, art.height - 1 - i, art.width, art.height - 1 - i), fill=i * 255 // 70)
     art.putalpha(ImageChops.multiply(art.getchannel("A"), fade))
-    def frame(dx, dy, angle, size=1.0):
-        im = art if size == 1 else art.resize((round(art.width * size), round(art.height * size)), Image.LANCZOS)
+    def frame(dx, dy, angle, sx=1.0, sy=1.0):
+        im = art if sx == 1 and sy == 1 else art.resize((round(art.width * sx), round(art.height * sy)), Image.LANCZOS)
         im = im.rotate(angle, Image.BICUBIC, expand=True)
-        box = im.getbbox()
-        im = im.crop(box)
+        im = im.crop(im.getbbox())
         return (round(x0 + box_w / 2 - im.width / 2 + dx), round(y0 + box_h - im.height + dy), im)
-    idle = [frame(0, round(10 * abs(math.sin(math.pi * i / 4))), 2.5 * math.sin(math.pi * i / 4)) for i in range(8)]
-    moves = [(-30, 4, 11, 1.0), (0, 30, -3, .96), (0, -34, 3, 1.05), (30, 4, -11, 1.0)]
-    anims = [(8, idle)]
-    for dx, dy, a, s in moves:  # golpe, passa do ponto e assenta
-        anims.append((18, [frame(dx * f, dy * f, a * f, 1 + (s - 1) * f) for f in (1.0, 1.22, .92, .8)]))
+    # parado: 4 passos de danca de 2 batidas cada (8 quadros por passo)
+    t = [i / 8 for i in range(8)]
+    sway = [frame(round(26 * math.sin(2 * math.pi * v)), round(10 * abs(math.sin(4 * math.pi * v))), -6 * math.sin(2 * math.pi * v)) for v in t]
+    jump = [frame(0, -round(46 * max(0, math.sin(2 * math.pi * v))), 0,
+                  1 + .07 * max(0, -math.sin(2 * math.pi * v)), 1 - .08 * max(0, -math.sin(2 * math.pi * v))) for v in t]
+    spin = [frame(0, 0, 0, max(.18, abs(math.cos(math.pi * v))), 1) for v in t]         # rodopio
+    laugh = [frame(0, round(14 * (i % 2)), -9 + (i % 2) * 3, 1.02, 1 - .04 * (i % 2)) for i in range(8)]  # gargalhada
+    anims = [(8, sway + jump + spin + laugh)]
+    moves = [(-44, 6, 14, 1.0, 1.0), (0, 40, -4, 1.1, .86), (0, -52, 4, .93, 1.1), (44, 6, -14, 1.0, 1.0)]
+    for dx, dy, a, sx, sy in moves:  # prepara, golpe, passa do ponto, treme e assenta
+        anims.append((22, [frame(round(dx * f), round(dy * f), a * f, 1 + (sx - 1) * f, 1 + (sy - 1) * f)
+                           for f in (-.2, .7, 1.25, 1.05, .9, 1.0, .85, .8)]))
     return anims
 
 def note(face, color, lane):

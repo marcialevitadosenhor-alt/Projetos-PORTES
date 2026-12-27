@@ -302,7 +302,7 @@ static void draw_chars(uint32_t *out, const Scene *s, int now)
 		if (!a->n) continue;
 		int i = (singing ? now - s->start[c] : now) * a->fps / 1000;
 		if (!singing && stage_beat_ms && now > 0) { // Coringa: um ciclo a cada 2 batidas; os outros, a cada batida
-			const int cycle = stage_beat_ms * (c == 1 ? 2 : 1);
+			const int cycle = stage_beat_ms * (c == 1 ? (a->n >= 32 ? 8 : 2) : 1);
 			i = now % cycle * a->n / cycle;
 		}
 		i = i < 0 ? 0 : singing ? (i < a->n ? i : a->n - 1) : i % a->n;

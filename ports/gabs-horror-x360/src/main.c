@@ -674,6 +674,14 @@ int main(void)
 	}
 	load_folder_mods();
 	psych_scan("game:\\mods", assets.songs, &assets.count, MAX_SONGS); // mods soltos (Psych Engine)
+	{ // mods soltos logo no comeco da lista, para aparecerem sem procurar
+		static Song found[MAX_SONGS];
+		int m = 0, o = 0;
+		for (int i = 0; i < assets.count; i++) if (assets.songs[i].psych) found[m++] = assets.songs[i];
+		for (int i = 0; i < assets.count; i++) if (!assets.songs[i].psych) found[m + o++] = assets.songs[i];
+		memcpy(assets.songs, found, (size_t)assets.count * sizeof *found);
+		xsdk_log_write("mods soltos: %d", m);
+	}
 	xsdk_log_write("recursos ok: %d musicas (incluindo mods), %d cenas 3D", assets.count, assets.nworlds);
 	uint32_t width = 0, height = 0;
 	NTSTATUS status = xsdk_gpu_open();

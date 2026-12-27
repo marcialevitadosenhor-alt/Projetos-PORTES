@@ -46,7 +46,7 @@ static int sub_load(const char *path)
 		s->from = from;
 		s->to = to;
 		sub_latin1(s->text, sizeof s->text, p + used);
-		if (!strcmp(s->text, "?")) snprintf(s->text, sizeof s->text, "[REVISAR TRECHO %d]", stagefx.nsubs + 1);
+		if (!strcmp(s->text, "?")) continue; // trecho ainda sem letra: nao mostra nada
 		if (s->text[0]) stagefx.nsubs++;
 	}
 	fclose(f);
@@ -92,6 +92,17 @@ static void stagefx_weather(uint32_t *c, int now, int quality)
 		const uint32_t color = bulb[(i + step) % 4];
 		if ((i + step) & 1) blend(c, x - 10, y - 8, 20, 22, color, 80);
 		rect(c, x - 4, y - 2, 8, 11, color);
+	}
+	// holofotes que varrem o palco e chuva de confete no comeco de cada compasso
+	if (quality < 2) {
+		for (int s = 0; s < 2; s++) {
+			const int w = (now / 6 + s * 400) % 800, cx = 120 + (w < 400 ? w : 799 - w) + s * 560;
+			for (int y = 540; y < 600; y += 12) blend(c, cx - (y - 500), y, (y - 500) * 2, 12, bulb[(step / 4 + s) % 4], 34);
+		}
+		const int age = (now < 0 ? 0 : now) % (beat * 4);
+		if (age < 900)
+			for (int i = 0; i < 40; i++)
+				rect(c, (i * 317 + step / 4 * 97) % (W - 10), 260 + (i * 53) % 90 + age * (3 + i % 4) / 12, 6, 9, bulb[i % 4]);
 	}
 	const int flakes = quality == 0 ? 90 : quality == 1 ? 60 : 30;
 	for (int i = 0; i < flakes; i++) {
