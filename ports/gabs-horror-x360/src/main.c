@@ -397,7 +397,7 @@ static const char *play(const Song *s)
 		n = psych_chart(json, &count);
 		if (psych_speed > 0.3 && psych_speed < 8) note_px = (float)(0.45 * psych_speed);
 		if (!n || !psych_audio_open(song_dir, s->psych == 2 ? 0 : s->audio)) {
-			xsdk_log_write("mod: falhou %s (%s)", json, n ? "Inst.ogg" : "chart");
+			xsdk_log_write("mod: falhou %s (%s)", json, n ? "Inst.ogg" : psych_why);
 			free(n);
 			return "Falha ao carregar o mod";
 		}
