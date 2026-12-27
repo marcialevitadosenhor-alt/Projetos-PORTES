@@ -39,6 +39,7 @@ static char *psych_slurp(const char *path, long *size, long limit)
 }
 // ---- JSON minimo: anda pela estrutura e so guarda o que o jogo usa ----
 typedef struct { const char *p; Note *n; int count, cap, v1, depth; } Psych;
+static double psych_speed; // "speed" do ultimo chart lido
 static void js_space(Psych *j) { while (*j->p && (unsigned char)*j->p <= ' ') j->p++; }
 static void js_string(Psych *j, char *out, int cap)
 {
@@ -109,7 +110,8 @@ static void psych_object(Psych *j)
 		js_space(j);
 		if (*j->p == ':') j->p++;
 		js_space(j);
-		if (!strcmp(key, "mustHitSection")) { must = *j->p == 't'; js_skip(j); }
+		if (!strcmp(key, "speed")) { psych_speed = strtod(j->p, 0); js_skip(j); }
+		else if (!strcmp(key, "mustHitSection")) { must = *j->p == 't'; js_skip(j); }
 		else if (!strcmp(key, "format") && *j->p == '"') {
 			char f[16];
 			js_string(j, f, sizeof f);
@@ -149,6 +151,7 @@ static Note *psych_chart(const char *path, int *count)
 	char *text = psych_slurp(path, &size, 8 * 1024 * 1024);
 	if (!text) return 0;
 	Psych j = { 0 };
+	psych_speed = 0;
 	j.p = !strncmp(text, "\xEF\xBB\xBF", 3) ? text + 3 : text;
 	psych_value(&j);
 	free(text);

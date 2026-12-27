@@ -388,11 +388,13 @@ static const char *play(const Song *s)
 	int count = 0;
 	Note *n;
 	song_psych = s->psych;
+	note_px = 0.6f;
 	if (s->psych) { // mod solto na pasta: le o JSON e o OGG originais
 		char json[256];
 		if (s->psych == 2) snprintf(json, sizeof json, "%s%s.json", song_dir, s->chart);
 		else snprintf(json, sizeof json, "%sdata\\%s\\%s.json", song_dir, s->folder, s->chart);
 		n = psych_chart(json, &count);
+		if (psych_speed > 0.3 && psych_speed < 8) note_px = (float)(0.45 * psych_speed);
 		if (!n || !psych_audio_open(song_dir, s->psych == 2 ? 0 : s->audio)) {
 			xsdk_log_write("mod: falhou %s (%s)", json, n ? "Inst.ogg" : "chart");
 			free(n);
@@ -648,7 +650,7 @@ static int fail(const char *what, uint32_t status)
 	xsdk_log_write("FAIL: %s 0x%08X", what, (unsigned)status);
 	snprintf(line, sizeof line, "%s (0x%08X)", what, (unsigned)status);
 	for (int i = 0; line[i]; i++) text[i] = (unsigned char)line[i];
-	for (int i = 0; "Gabs Horror"[i]; i++) title[i] = "Gabs Horror"[i];
+	for (int i = 0; "Friday Corigames Caos"[i]; i++) title[i] = "Friday Corigames Caos"[i];
 	const uint16_t *const buttons[] = { ok_text };
 	uint32_t pressed;
 	static XAM_OVERLAPPED box;

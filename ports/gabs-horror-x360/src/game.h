@@ -15,7 +15,7 @@ typedef struct { int x, y; Image im; } Frame;
 typedef struct { int n, fps; Frame *f; } Anim;
 typedef struct { Image bg; Anim anim[3][5]; int lane[3], start[3], until[3]; } Scene; // gf, oponente, jogador
 typedef struct { char name[48], file[16]; } World;
-typedef struct { Image title, load, bg, stage, note[4], rec[4], glow[4], special[4][4], font; uint16_t *video; int video_frames; Song songs[MAX_SONGS]; int count; World worlds[64]; int nworlds; } Assets;
+typedef struct { Image title, load, bg, stage, note[4], rec[4], glow[4], special[4][4], press[4], hit[4], piece[4], tail[4], font; uint16_t *video; int video_frames; Song songs[MAX_SONGS]; int count; World worlds[64]; int nworlds; } Assets;
 
 static uint32_t be32(const uint8_t *b) { return (uint32_t)b[0] << 24 | b[1] << 16 | b[2] << 8 | b[3]; }
 static char load_missing[64]; // ultimo arquivo que nao abriu ou veio cortado
@@ -64,6 +64,13 @@ static int load_assets(Assets *a, const char *dir)
 		}
 	}
 	if (!ok) return 0;
+	// arte estilo FNF (opcional): sem os arquivos, o desenho antigo continua
+	for (int i = 0; i < 4; i++) {
+		snprintf(name, sizeof name, "press%d.raw", i); load_image(&a->press[i], dir, name);
+		snprintf(name, sizeof name, "hit%d.raw", i); load_image(&a->hit[i], dir, name);
+		snprintf(name, sizeof name, "piece%d.raw", i); load_image(&a->piece[i], dir, name);
+		snprintf(name, sizeof name, "tail%d.raw", i); load_image(&a->tail[i], dir, name);
+	}
 	// palco padrao: fundo escurecido calculado aqui (nao le mais stage.raw)
 	a->stage = a->bg;
 	a->stage.px = malloc((size_t)a->bg.w * a->bg.h * 4);
@@ -540,7 +547,7 @@ static void draw_selection_menu(uint32_t *c, const Assets *a, int worlds, int se
     const int remaining = 200 - elapsed;
     const int slide = slide_dir * 160 * remaining * remaining / (200 * 200);
 
-    text(c, a, 66, 34, 0xFFFFFFFF, worlds ? "GABS HORROR  /  CENARIOS" : "GABS HORROR  /  MUSICAS");
+    text(c, a, 66, 34, 0xFFFFFFFF, worlds ? "FRIDAY CORIGAMES CAOS  /  CENARIOS" : "FRIDAY CORIGAMES CAOS  /  MUSICAS");
     char position[24];
     snprintf(position, sizeof position, "%d / %d", count ? sel + 1 : 0, count);
     text(c, a, 1214 - (int)strlen(position) * 18, 34, 0xFFFFFFFF, position);
@@ -602,7 +609,7 @@ static void draw_title_menu(uint32_t *c, const Assets *a, int ms, int selected, 
 {
     // Video original ao fundo, coberto pelo azul do hub.
     draw_title_back(c, a, ms);
-    text(c, a, 66, 34, 0xFFFFFFFF, "GABS HORROR");
+    text(c, a, 66, 34, 0xFFFFFFFF, "FRIDAY CORIGAMES CAOS");
     text(c, a, 1124, 34, 0xFFFFFFFF, "X360");
 
     if (page == 0) {
@@ -612,7 +619,7 @@ static void draw_title_menu(uint32_t *c, const Assets *a, int ms, int selected, 
             "EQUIPE E AGRADECIMENTOS", "ENCERRAR O JOGO"
         };
         const int active = selected >= 0 && selected < 4 ? selected : 0;
-        big_text_at(c, a, 862, 110, 0xFFFF2A2A, 2, "GABS HORROR");
+        big_text_at(c, a, 871, 126, 0xFFFF2A2A, 1, "FRIDAY CORIGAMES CAOS");
         for (int i = 0; i < 4; i++) {
             const int y = 200 + i * 100;
             if (i == active) rect(c, 874, y - 6, 372, 84, 0xFFFF5050);
@@ -698,6 +705,18 @@ static void shade(uint32_t *c, int x0, int width)
 		for (uint32_t *p = c + y * W + x0, *e = p + width; p < e; p++)
 			*p = 0xFF000000 | (((*p >> 1) & 0x7F7F7F) + ((*p >> 3) & 0x1F1F1F));
 }
+static float note_px = 0.6f; // pixels por ms; mods usam 0,45 x "speed" do chart, como o FNF
+// cauda com as texturas do FNF, linha a linha (espelha sozinha no downscroll)
+static void hold_art(uint32_t *c, const Image *piece, const Image *tail, int x, int top, int end, uint32_t alpha)
+{
+	const uint32_t tint = alpha << 24 | 0xFFFFFF;
+	for (int y = top < 0 ? 0 : top; y < end && y < H; y++) {
+		const int left = end - y;
+		const Image *im = left <= tail->h ? tail : piece;
+		const int sy = im == tail ? tail->h - left : y % piece->h;
+		sprite(c, im, 0, sy, im->w, 1, x - im->w / 2, down_scroll ? H - 1 - y : y, tint);
+	}
+}
 static void draw_play_layer(uint32_t *c, const Assets *a, const Note *n, int count, const Play *p, int now, unsigned held, const char *message, const Scene *scene, int player_only, int with_background)
 {
 	static const uint32_t color[4] = { 0xFFC24B99, 0xFF00C0FF, 0xFF12FA05, 0xFFF9393F };
@@ -720,23 +739,33 @@ static void draw_play_layer(uint32_t *c, const Assets *a, const Note *n, int cou
 			if (fx_opt < 2) center(c, &a->glow[l], player_x + lane_x[l], SY(110), 0xFFFFFFFF);
 		}
 		if (!player_only && !subtitled) center(c, &a->rec[l], 120 + lane_x[l], SY(110), 0xFF808080);
-		center(c, &a->rec[l], player_x + lane_x[l], SY(110), held >> l & 1 ? 0xFFFFFFFF : now - fx_miss_at < 180 ? 0xFFFF4040 : 0xFF909090);
+		if (a->press[l].px && a->hit[l].px) { // parada, apertada ou acerto
+			int confirm = 0;
+			for (int e = 0; e < 16; e++)
+				if (fx_hits[e].big && fx_hits[e].lane == l && now >= fx_hits[e].t && now - fx_hits[e].t < 130) confirm = 1;
+			const Image *im = confirm ? &a->hit[l] : held >> l & 1 ? &a->press[l] : &a->rec[l];
+			center(c, im, player_x + lane_x[l], SY(110), 0xFFFFFFFF);
+		} else
+			center(c, &a->rec[l], player_x + lane_x[l], SY(110), held >> l & 1 ? 0xFFFFFFFF : now - fx_miss_at < 180 ? 0xFFFF4040 : 0xFF909090);
 	}
 	// O chart e ordenado por tempo: pula notas antigas fora da janela visivel.
 	for (int i = note_lower_bound(n, count, now - p->max_hold_ms - 200); i < count; i++) {
 		int dt = (int)n[i].t - now;
-		if (dt > 1100) break;
+		if (dt > (int)(720 / note_px)) break;
 		if (dt + n[i].len < -200) continue;
 		const int l = n[i].lane, player = n[i].player;
 		if ((player_only || subtitled) && !player) continue;
-		int x = (player ? player_x : 120) + lane_x[l], y = 110 + dt * 6 / 10;
+		int x = (player ? player_x : 120) + lane_x[l], y = 110 + (int)(dt * note_px);
 		if (n[i].len && !avoid(&n[i])) {
-			const int top = y < 110 ? 110 : y, end = 110 + (dt + n[i].len) * 6 / 10;
+			const int top = y < 110 ? 110 : y, end = 110 + (int)((dt + n[i].len) * note_px);
 			if (end > top) { // cauda com borda, miolo claro e ponta
 				const unsigned alpha = player && n[i].done == 1 ? 80 : 210;
+				if (a->piece[l].px && a->tail[l].px) hold_art(c, &a->piece[l], &a->tail[l], x, top, end, alpha);
+				else {
 				blend(c, x - 20, down_scroll ? H - end : top, 40, end - top, color[l], alpha);
 				blend(c, x - 6, down_scroll ? H - end : top, 12, end - top, 0xFFFFFFFF, alpha / 2);
 				blend(c, x - 14, down_scroll ? H - end - 10 : end, 28, 10, color[l], alpha);
+				}
 			}
 		}
 		if (n[i].done || (!player && dt <= 0)) continue;

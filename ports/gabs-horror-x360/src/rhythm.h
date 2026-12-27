@@ -113,11 +113,11 @@ static inline const char *press(Play *p, Note *n, int count, int lane, int now)
 		return "EVITE!";
 	}
 	best->done = 2;
-	p->score += bd <= 45 ? 350 : bd <= 90 ? 200 : 100;
+	p->score += bd <= 45 ? 350 : bd <= 90 ? 200 : bd <= 135 ? 100 : 50;
 	p->hits++;
 	if (++p->combo > p->best) p->best = p->combo;
 	heal(p, 0.02f);
-	return bd <= 45 ? "PERFEITO" : bd <= 90 ? "BOM" : "OK";
+	return bd <= 45 ? "SICK" : bd <= 90 ? "GOOD" : bd <= 135 ? "BAD" : "SHIT";
 }
 // Notas longas acertadas rendem pontos e vida enquanto o botao fica apertado.
 static inline void hold(Play *p, const Note *n, int count, unsigned held, int now, int dt)
