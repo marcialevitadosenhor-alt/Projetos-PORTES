@@ -5,7 +5,6 @@
 #include "adpcm.h"
 #include "game.h"
 #include "psych.h"
-#include "modfx.h"
 #include "world.h"
 #include "qt_draw.h"
 #include "xsdk/audio.h"
@@ -16,6 +15,7 @@
 #include "xsdk/texture.h"
 #include "xsdk/thread.h"
 #include "xsdk/xam.h"
+#include "modfx.h"
 
 #define DATA_DIR "game:\\data\\"
 static uint32_t canvas[W * H] __attribute__((aligned(16)));
