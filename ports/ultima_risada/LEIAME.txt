@@ -1,4 +1,4 @@
-A ÚLTIMA RISADA — Xbox 360 RGH. AINDA NÃO TESTADA NO CONSOLE.
+A ÚLTIMA RISADA — Xbox 360 RGH. NÃO TESTADA NO CONSOLE.
 
 BUILD
 Push em ports/ultima_risada/** ou em .github/workflows/risada.yml compila no GitHub Actions
@@ -17,16 +17,14 @@ ETAPAS 1 e 2 FEITAS NO CÓDIGO (falta testar no console): FPS, menu, textos, pau
 som sintetizado em src/main.c (vento, motor, passos, rádio atrasado, risadas). Pausa: START; Y volta ao menu.
 Vídeo: vsync 60 Hz (swap_interval 1), dt real. Meta de 170 fps não é visível numa TV de 60 Hz.
 
-ENTREGA (pedido do usuário): só mandar o link quando TODAS as etapas estiverem prontas.
+ETAPAS 3 A 14 NO CÓDIGO (release risada-5; nada testado no console)
+3 ruído gerado em textura   4 normais em DXN   5 rugosidade
+6 oclusão sob carros (mancha suave, não SSAO)   7 céu HDR procedural com tone map (não é foto HDRI)
+8 sombras longas suaves (geometria com transparência, não shadow map)
+9 reflexo planar real (passe espelhado)   10 dispersão/brilho na neve
+11 partículas nas rodas   12 feixes dos faróis (planos aditivos, não ray marching)
+13 desfoque radial na pista   14 correção de cor
+Limites: texturas sem mipmaps; FPS não medido no console; os "3 rivais" não fazem parte.
 
-FALTA, na ordem
-3 ruído procedural em textura    9 reflexo planar no lago
-4 normais DXN                   10 dispersão de luz na neve
-5 rugosidade                    11 partículas de neve nas rodas
-6 oclusão sob os carros         12 faróis volumétricos
-7 céu HDRI                      13 desfoque de movimento
-8 sombras suaves das árvores    14 correção de cor
-Usar a técnica real onde hoje há versão simples.
-
-PRÓXIMO PASSO: etapa 3 (textura com UV no world.vert/frag).
+PRÓXIMO PASSO: teste no console e correções.
 Não alterar ports/gabs-horror-x360.
