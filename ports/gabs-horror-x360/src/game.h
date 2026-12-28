@@ -9,6 +9,9 @@
 #define W 1280
 #define H 720
 typedef struct { int w, h; uint32_t *px; } Image;
+#ifndef PAR_ROWS /* no console o trabalho de tela cheia e dividido entre threads (par.h) */
+#define PAR_ROWS(fn, arg) fn(0, H, arg)
+#endif
 #define MAX_SONGS 128
 typedef struct { char name[48], audio[48], chart[48], world_file[16]; int scene; char dir[128]; int psych; char folder[48]; } Song;
 typedef struct { int x, y; Image im; int half; } Frame; // half: desenhado em dobro
@@ -178,6 +181,8 @@ static int load_scene_preview(Scene *s, const char *dir, int number)
 	uint8_t h[16];
 	free_scene(s);
 	if (number < 0) return 0;
+	snprintf(name, sizeof name, "s%d.thm", number); // miniatura pronta: sem travar o menu
+	if (load_image(&s->bg, dir, name)) return 1;
 	snprintf(name, sizeof name, "s%d.bg", number);
 	if (!load_image(&s->bg, dir, name)) return 0;
 	snprintf(path, sizeof path, "%ss%d.spr", dir, number);
@@ -590,7 +595,9 @@ static void draw_selection_menu(uint32_t *c, const Assets *a, int worlds, int se
 
         // Previa do cenario reduzida a 1/3, dentro de um painel.
         card(c, 66, 418, 436, 250, 16, 0xFF000000, 0xFF000000, 120);
-        if (preview && preview->bg.px) {
+        if (preview && preview->bg.px && preview->bg.w == 426 && preview->bg.h == 240) {
+            for (int y = 0; y < 240; y++) memcpy(c + (423 + y) * W + 71, preview->bg.px + y * 426, 426 * 4);
+        } else if (preview && preview->bg.px) {
             // A miniatura so e refeita quando a previa muda.
             static uint32_t full[W * H], thumb[426 * 240];
             static const uint32_t *shown;
@@ -697,26 +704,39 @@ static void blend(uint32_t *c, int x, int y, int w, int h, uint32_t color, unsig
 		}
 }
 #include "stagefx.h"
-static void draw_background(uint32_t *c, const uint32_t *bg, int now)
+typedef struct { uint32_t *c; const uint32_t *bg; int shift; } BgJob;
+static void background_rows(int y0, int y1, void *arg)
 {
-	// balanco lento da camera (desligado na otimizacao maxima)
-	int k = now / 12 % 1024;
-	const int shift = fx_opt < 3 && !stagefx.on ? (k < 512 ? k : 1023 - k) / 32 - 8 : 0;
-	for (int y = 0; y < H; y++) {
-		uint32_t *d = c + y * W;
-		const uint32_t *s = bg + y * W;
-		const int n = shift < 0 ? -shift : shift;
+	const BgJob *job = arg;
+	const int shift = job->shift, n = shift < 0 ? -shift : shift;
+	for (int y = y0; y < y1; y++) {
+		uint32_t *d = job->c + y * W;
+		const uint32_t *s = job->bg + y * W;
 		memcpy(d + (shift > 0 ? n : 0), s + (shift < 0 ? n : 0), (W - n) * 4);
 		for (int x = 0; x < n; x++) d[shift > 0 ? x : W - 1 - x] = s[shift > 0 ? 0 : W - 1];
 	}
 }
+static void draw_background(uint32_t *c, const uint32_t *bg, int now)
+{
+	// balanco lento da camera (desligado na otimizacao maxima)
+	int k = now / 12 % 1024;
+	BgJob job = { c, bg, fx_opt < 3 && !stagefx.on ? (k < 512 ? k : 1023 - k) / 32 - 8 : 0 };
+	PAR_ROWS(background_rows, &job);
+}
 #define SY(y) (down_scroll ? H - (y) : (y))
 // escurece a faixa das notas so com deslocamento de bits (muito mais barato que blend)
+typedef struct { uint32_t *c; int x0, width; } ShadeJob;
+static void shade_rows(int y0, int y1, void *arg)
+{
+	const ShadeJob *job = arg;
+	for (int y = y0; y < y1; y++)
+		for (uint32_t *p = job->c + y * W + job->x0, *e = p + job->width; p < e; p++)
+			*p = 0xFF000000 | (((*p >> 1) & 0x7F7F7F) + ((*p >> 3) & 0x1F1F1F));
+}
 static void shade(uint32_t *c, int x0, int width)
 {
-	for (int y = 0; y < H; y++)
-		for (uint32_t *p = c + y * W + x0, *e = p + width; p < e; p++)
-			*p = 0xFF000000 | (((*p >> 1) & 0x7F7F7F) + ((*p >> 3) & 0x1F1F1F));
+	ShadeJob job = { c, x0, width };
+	PAR_ROWS(shade_rows, &job);
 }
 static float note_px = 0.6f; // pixels por ms; mods usam 0,45 x "speed" do chart, como o FNF
 // cauda com as texturas do FNF, linha a linha (espelha sozinha no downscroll)

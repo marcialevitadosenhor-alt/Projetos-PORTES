@@ -3,6 +3,8 @@
 #include <time.h>
 #include <dirent.h>
 #include "adpcm.h"
+#include "par.h"
+#define PAR_ROWS(fn, arg) par_rows(fn, arg)
 #include "game.h"
 #include "modfx.h"
 #include "psych.h"
@@ -79,8 +81,21 @@ static void *feed(void *unused)
 static Config cfg = { 1, 1, 0, 0 };
 /* O desenho pode levar dezenas de ms por quadro. Uma linha so para o controle guarda cada
    toque com o relogio do audio, para nenhuma nota se perder nem chegar atrasada. */
-static const unsigned lane_mask[4] = { INPUT_GAMEPAD_DPAD_LEFT | INPUT_GAMEPAD_X, INPUT_GAMEPAD_DPAD_DOWN | INPUT_GAMEPAD_A,
-	INPUT_GAMEPAD_DPAD_UP | INPUT_GAMEPAD_Y, INPUT_GAMEPAD_DPAD_RIGHT | INPUT_GAMEPAD_B };
+/* LT e RT sao analogicos: viram bits proprios, com folga para nao repetir toque. */
+#define BTN_LT 0x10000u
+#define BTN_RT 0x20000u
+static unsigned buttons_of(const INPUT_GAMEPAD *g, unsigned before)
+{
+	unsigned b = g->buttons;
+	if (g->left_trigger > (before & BTN_LT ? 30 : 60)) b |= BTN_LT;
+	if (g->right_trigger > (before & BTN_RT ? 30 : 60)) b |= BTN_RT;
+	return b;
+}
+// esquerda, baixo, cima, direita: direcional, X A Y B, ou LT LB RB RT
+static const unsigned lane_mask[4] = { INPUT_GAMEPAD_DPAD_LEFT | INPUT_GAMEPAD_X | BTN_LT,
+	INPUT_GAMEPAD_DPAD_DOWN | INPUT_GAMEPAD_A | INPUT_GAMEPAD_LEFT_SHOULDER,
+	INPUT_GAMEPAD_DPAD_UP | INPUT_GAMEPAD_Y | INPUT_GAMEPAD_RIGHT_SHOULDER,
+	INPUT_GAMEPAD_DPAD_RIGHT | INPUT_GAMEPAD_B | BTN_RT };
 static struct { int lane, time; } taps[64];
 static volatile unsigned tap_head, tap_tail;
 static volatile int tap_stop;
@@ -118,10 +133,10 @@ static void *read_taps(void *unused)
 	(void)unused;
 	xsdk_thread_move(4);
 	INPUT_STATE in = { 0 };
-	unsigned old = XamInputGetState(0, 0, &in) == ERROR_SUCCESS ? in.gamepad.buttons : 0;
+	unsigned old = XamInputGetState(0, 0, &in) == ERROR_SUCCESS ? buttons_of(&in.gamepad, 0) : 0;
 	while (!tap_stop) {
 		if (XamInputGetState(0, 0, &in) == ERROR_SUCCESS) {
-			const unsigned b = in.gamepad.buttons, hit = b & ~old;
+			const unsigned b = buttons_of(&in.gamepad, old), hit = b & ~old;
 			old = b;
 			for (int l = 0; !paused && l < 4; l++)
 				if ((hit & lane_mask[l]) && tap_head - tap_tail < 64) {
@@ -304,27 +319,32 @@ static void save_config(void)
 	fprintf(f, "%d %d %d %d %d\n", cfg.gfx, cfg.opt, cfg.offset, cfg.player_only, down_scroll);
 	fclose(f);
 }
+static void show_rows(int y0, int y1, void *arg)
+{
+	(void)arg;
+	for (uint32_t *px = canvas + y0 * W, *end = canvas + y1 * W; px < end; px += 8) { // 8 por volta
+		px[0] = __builtin_bswap32(px[0]); px[1] = __builtin_bswap32(px[1]);
+		px[2] = __builtin_bswap32(px[2]); px[3] = __builtin_bswap32(px[3]);
+		px[4] = __builtin_bswap32(px[4]); px[5] = __builtin_bswap32(px[5]);
+		px[6] = __builtin_bswap32(px[6]); px[7] = __builtin_bswap32(px[7]);
+	}
+	xsdk_texture_upload_rows(&frame, 0, y0, y1 - y0, canvas + y0 * W, W * 4);
+}
 static int show(void)
 {
 	uint32_t address;
 	if (!NT_SUCCESS(xsdk_present_begin(&address, 5000))) return 0;
 	// a tela le cada pixel como B,G,R,A na memoria: sem inverter, tudo sai com filtro azul.
 	// Cada quadro redesenha o canvas inteiro, entao pode inverter no proprio buffer.
-	for (uint32_t *px = canvas, *end = canvas + W * H; px < end; px += 8) { // 8 por volta
-		px[0] = __builtin_bswap32(px[0]); px[1] = __builtin_bswap32(px[1]);
-		px[2] = __builtin_bswap32(px[2]); px[3] = __builtin_bswap32(px[3]);
-		px[4] = __builtin_bswap32(px[4]); px[5] = __builtin_bswap32(px[5]);
-		px[6] = __builtin_bswap32(px[6]); px[7] = __builtin_bswap32(px[7]);
-	}
 	xsdk_texture_attach(&frame, xsdk_present_pixels(address));
-	xsdk_texture_upload_rows(&frame, 0, 0, H, canvas, W * 4);
+	par_rows(show_rows, 0);
 	xsdk_present_end();
 	return 1;
 }
 static unsigned pad(void)
 {
 	INPUT_STATE in = { 0 };
-	return XamInputGetState(0, 0, &in) == ERROR_SUCCESS ? in.gamepad.buttons : 0;
+	return XamInputGetState(0, 0, &in) == ERROR_SUCCESS ? buttons_of(&in.gamepad, 0) : 0;
 }
 
 /* Efeitos curtos de interface: onda quadrada sintetizada, sem arquivo externo. */
@@ -447,6 +467,10 @@ static const char *play(const Song *s)
 			if (speed > 0) note_px = 0.45f * speed;
 		}
 	}
+	/* notas mais rapidas que o original: mais desafio (a janela de acerto nao muda) */
+	note_px *= 1.4f;
+	if (note_px < 1.0f) note_px = 1.0f;
+	if (note_px > 1.8f) note_px = 1.8f;
 	WorldRuntime world = { 0 };
 	int world_loaded = 0;
 	if (s->world_file[0]) {
@@ -528,12 +552,12 @@ static const char *play(const Song *s)
 		const int now = audio_ms() - cfg.offset;
 		INPUT_STATE camera_input = { 0 };
 		XamInputGetState(0, 0, &camera_input);
-		const unsigned b = camera_input.gamepad.buttons, hit = b & ~old;
+		const unsigned b = buttons_of(&camera_input.gamepad, old), hit = b & ~old;
 		old = b;
 		if (hit & INPUT_GAMEPAD_BACK) break;
 		if (hit & INPUT_GAMEPAD_START) { paused = !paused; choice = 0; }
-		// No original, Space inicia a esquiva somente em Termination; R3 e a adaptacao para o controle Xbox.
-		if (!paused && p.termination && (hit & (INPUT_GAMEPAD_LEFT_SHOULDER | INPUT_GAMEPAD_RIGHT_SHOULDER | INPUT_GAMEPAD_RIGHT_THUMB)) && dodge_start(&p, now)) {
+		// No original, Space inicia a esquiva somente em Termination; aqui R3 ou L3 (LB/RB sao notas).
+		if (!paused && p.termination && (hit & (INPUT_GAMEPAD_LEFT_THUMB | INPUT_GAMEPAD_RIGHT_THUMB)) && dodge_start(&p, now)) {
 			++dodge_sounds;
 			rating = "ESQUIVA";
 			rating_until = now + 400;
@@ -548,7 +572,6 @@ static const char *play(const Song *s)
 				continue; // o A desta escolha nao vale como nota
 			}
 		}
-		// esquerda, baixo, cima, direita: direcional ou X, A, Y, B
 		unsigned held = 0;
 		for (int l = 0; l < 4; l++)
 			if (b & lane_mask[l]) held |= 1u << l;
@@ -588,8 +611,9 @@ static const char *play(const Song *s)
 			modfx_update(now, opp, &p.health);
 		}
 		if (world_loaded && !paused) {
-			/* Analógicos e gatilhos controlam a câmera; botões ficam fora para não roubar notas. */
+			/* Analógicos controlam a câmera; botões e gatilhos são das notas. */
 			camera_input.gamepad.buttons = 0;
+			camera_input.gamepad.left_trigger = camera_input.gamepad.right_trigger = 0;
 			world_runtime_update(&world, &camera_input);
 		}
 		if (world_loaded)
@@ -613,7 +637,7 @@ static const char *play(const Song *s)
 			if (!presented) break;
 		} else if (!show()) break;
 		if (training && p.health < 0.05f) p.health = 0.05f;
-		if (!paused && stats.played == 0 && ++stalled > 120) rating = "AUDIO PARADO", rating_until = now + 400;
+		if (!paused && stats.played == 0 && ++stalled > 240) rating = "AUDIO PARADO", rating_until = now + 400;
 		const int won = audio_queue_drained(ended, (unsigned)stats.played, audio_queued) || now > (int)n[count - 1].t + n[count - 1].len + 3000;
 		if (p.health <= 0 || won) { finished = won && p.health > 0 ? 2 : 1; break; }
 	}
@@ -693,7 +717,7 @@ int main(void)
 	NTSTATUS status = xsdk_gpu_open();
 	if (!NT_SUCCESS(status)) return fail("Falha ao abrir a GPU", status);
 	xsdk_log_write("gpu ok");
-	status = xsdk_present_open(XSDK_DISPLAY_720P, 2, 2, &width, &height);
+	status = xsdk_present_open(XSDK_DISPLAY_720P, 2, 1, &width, &height) /* ate 60 fps */;
 	if (!NT_SUCCESS(status)) return fail("Falha ao abrir o video", status);
 	xsdk_log_write("video %ux%u", (unsigned)width, (unsigned)height);
 	if (width != W || height != H) return fail("Resolucao de video inesperada", width << 16 | height);
@@ -704,9 +728,11 @@ int main(void)
 	xsdk_log_write("audio %s", audio_open_ok ? "ok" : "FALHOU");
 	world_ready = world_init();
 	if (!world_ready) xsdk_log_write("FAIL: shaders 3D; modo 3D desativado para evitar acesso a shaders invalidos");
-	int sel[2] = { 0 }, mode = 0, held_frames = 0;
+	int sel[2] = { 0 }, mode = 0;
+	uint64_t next_repeat = 0;
+	const uint64_t boot = clock_ms(); // animacoes dos menus em tempo real, a 30 ou 60 fps
+	par_start();
 	int title_sel = 0, title_page = 0, library_page = 0;
-	unsigned ticks = 0;
 	load_config();
 	library_init();
 	load_records();
@@ -741,7 +767,7 @@ title_menu:
 				if (title_sel == 3) goto shutdown;
 			}
 		}
-		draw_title_menu(canvas, &assets, (int)(++ticks * 33), title_sel, title_page, &cfg);
+		draw_title_menu(canvas, &assets, (int)(clock_ms() - boot), title_sel, title_page, &cfg);
 		if (!show()) goto shutdown;
 	}
 	for (;;) {
@@ -754,7 +780,7 @@ title_menu:
             if (all_song_count > 0 && (hit & INPUT_GAMEPAD_DPAD_DOWN)) library_selected = (library_selected + 1) % all_song_count;
             if (hit & INPUT_GAMEPAD_X) { library_toggle_selected(); ui_confirm_sound(); }
             if (hit & INPUT_GAMEPAD_Y) { library_restore_all(); ui_confirm_sound(); }
-            draw_library_menu(canvas, &assets, library_entries, all_song_count, library_selected, (int)(++ticks * 33));
+            draw_library_menu(canvas, &assets, library_entries, all_song_count, library_selected, (int)(clock_ms() - boot));
             if (!show()) break;
             continue;
         }
@@ -762,8 +788,8 @@ title_menu:
 		// direcional segurado continua andando
 		const unsigned nav_mask = INPUT_GAMEPAD_DPAD_UP | INPUT_GAMEPAD_DPAD_DOWN |
 			INPUT_GAMEPAD_DPAD_LEFT | INPUT_GAMEPAD_DPAD_RIGHT;
-		held_frames = b & nav_mask ? held_frames + 1 : 0;
-		if (held_frames > 14 && held_frames % 3 == 0) hit |= b & nav_mask;
+		if (!(b & nav_mask) || (hit & nav_mask)) next_repeat = clock_ms() + 400;
+		else if (clock_ms() >= next_repeat) { hit |= b & nav_mask; next_repeat = clock_ms() + 100; }
 		const int count = mode ? assets.nworlds : assets.count;
 		if (hit & INPUT_GAMEPAD_BACK) { title_page = 0; goto title_menu; }
 		const Config before = cfg;
@@ -790,11 +816,12 @@ title_menu:
 		refresh_menu_preview(mode, sel[mode]);
 		char info[40] = "LB/RB: pagina";
 		if (!mode) { int ri = assets.count > 0 ? library_original_index(&assets.songs[sel[0]]) : 0; snprintf(info, sizeof info, "RECORDE:%d %s", records[ri], training ? "[TREINO]" : "START:treino"); }
-		draw_selection_menu(canvas, &assets, mode, sel[mode], &cfg, (int)(++ticks * 33), info, message ? message
+		draw_selection_menu(canvas, &assets, mode, sel[mode], &cfg, (int)(clock_ms() - boot), info, message ? message
 			: mode ? "A:abrir Y:musicas BACK:menu" : "A:jogar Y:3D B:gerenciar BACK:menu", &menu_preview_scene);
 		if (!show()) break;
 	}
 shutdown:
+	par_stop();
 	free_scene(&menu_preview_scene);
 	xsdk_present_close();
 	if (world_ready) world_shutdown();

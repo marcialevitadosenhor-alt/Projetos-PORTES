@@ -50,7 +50,7 @@ static void qt_draw(uint32_t *c, const Assets *assets, const Qt *q, const QtArt 
 	else if ((frame = qt_visible(q, QT_PREPARE, now, 520, 12, 0)) >= 0) qt_blit(c, &art->prepare[frame]);
 	if ((frame = qt_visible(q, QT_ALERT, now, 380, 6, &e)) >= 0) {
 		qt_blit(c, &art->warning[e->count - 1][frame]);
-		text(c, assets, 505, 590, 0xFFFF4040, "ESQUIVE: LB / RB");
+		text(c, assets, 505, 590, 0xFFFF4040, "ESQUIVE: R3 / L3");
 	}
 }
 #endif

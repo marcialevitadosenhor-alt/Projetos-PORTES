@@ -61,11 +61,11 @@ jobs:
               raise SystemExit("ERRO: fases 3D voltaram ao pacote")
           menu = (root / "data/songs.txt").read_text(encoding="utf-8").splitlines()
           mods = [l.split("|") for l in menu if l.split("|")[1].startswith(("gar-", "sp-", "eos-"))]
-          # 9 Garcello + 32 Spooky + 5 Eos (2 faixas do Eos vieram com audio danificado)
-          if len(mods) != 46:
-              raise SystemExit(f"ERRO: esperadas 46 faixas de mods, encontradas {len(mods)}")
+          # 9 Garcello + 10 Spooky (semanas 1 e 7 + extras) + 5 Eos (2 com audio danificado)
+          if len(mods) != 24:
+              raise SystemExit(f"ERRO: esperadas 24 faixas de mods, encontradas {len(mods)}")
           for _, ident, scene, chart in mods:
-              for name in (f"{ident}.wav", f"{chart}.chr", f"s{scene}.bg", f"s{scene}.spr"):
+              for name in (f"{ident}.wav", f"{chart}.chr", f"s{scene}.bg", f"s{scene}.spr", f"s{scene}.thm"):
                   if not (root / "data" / name).is_file():
                       raise SystemExit(f"ERRO: arquivo de mod ausente: {name}")
           if any("chara" in l.lower().split("|")[0] for l in menu) or (root / "mods/_inbox").exists():

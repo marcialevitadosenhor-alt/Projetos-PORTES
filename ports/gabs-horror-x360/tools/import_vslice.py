@@ -253,7 +253,7 @@ def sheet(mod, asset):
 
 
 # ---------------------------------------------------------------- personagens
-def character(mod, name):
+def character(mod, name, player=False):
     """-> [(quadros, fps)] * 5 em coordenadas relativas aos pes (parado, esq, baixo, cima, dir)."""
     j = load_json(mod.chars[name])
     scale = j.get("scale", 1) or 1
@@ -288,7 +288,8 @@ def character(mod, name):
     for a, frames in zip(order, sets):
         aox, aoy = (a.get("offsets") or [0, 0])[:2]
         iox, ioy = (idle.get("offsets") or [0, 0])[:2]
-        flip = bool(j.get("flipX")) != bool(a.get("flipX"))
+        # como no FNF V-Slice: o personagem do jogador tem o espelhamento invertido
+        flip = (bool(j.get("flipX")) != bool(a.get("flipX"))) != player
         out = []
         for f, _ in frames or sets[0]:
             got = f()
@@ -446,10 +447,10 @@ class Builder:
         if name not in mod.chars:
             self.problems.append(f"{mod.id}: '{name}' e do jogo base, usado o personagem do Gabs")
             return fallback(self.data, slot)
-        key = (mod.id, name)
+        key = (mod.id, name, slot == 2)
         if key not in self.cache:
             try:
-                self.cache[key] = character(mod, name)
+                self.cache[key] = character(mod, name, slot == 2)
                 if not all(fr for fr, _ in self.cache[key]):
                     raise ValueError("animacao vazia")
             except Exception as e:
@@ -472,6 +473,16 @@ class Builder:
 
 
 # ---------------------------------------------------------------- musica
+# Spooky Mix: so as semanas 1 e 7 (mais o tutorial e a Ooga Boogey, que nao sao semanas)
+REMOVED = {("sp", s) for s in (
+    "spookeez", "south", "monster",  # semana 2
+    "pico", "philly-nice", "blammed",  # semana 3
+    "satin-panties", "high", "milf",  # semana 4
+    "cocoa", "eggnog", "winter-horrorland",  # semana 5
+    "senpai", "roses", "thorns",  # semana 6
+    "darnell", "lit-up", "2hot", "blazin")}  # fim de semana 1
+
+
 def by_difficulty(value):
     if not isinstance(value, dict):
         return "hard", value
@@ -630,6 +641,8 @@ def main():
     lines, failed = [], []
     for mod in mods.values():
         for meta in sorted((mod.root / "data" / "songs").glob("*/*-metadata*.json")):
+            if (mod.id, meta.parent.name) in REMOVED:
+                continue
             before = set(data.iterdir())
             try:
                 lines.append(convert(b, mod, meta))

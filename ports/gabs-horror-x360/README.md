@@ -123,3 +123,9 @@ Fase de Natal e personagens da Chara: tools/extra_scenes.py. Fotos recortadas em
 - BF, GF, Nene, Pico, Tankman do jogo base nao vem nos mods: usam os personagens do Gabs.
 - FNF But Eos: ZIP recebido com trecho zerado. Faltam Playtime e Roses; Nerves usa o audio do Garcello.
 - Nao testado no console.
+
+## Desempenho, controles e mods (28/12/2026)
+- O jogo era compilado sem otimizacao (-O0); agora usa -O2, divide a copia da tela entre threads e permite ate 60 fps.
+- Menu le miniaturas prontas (`sN.thm`, `tools/make_thumbs.py`).
+- Notas: rolagem 1,4x mais rapida (entre 1,0 e 1,8 px/ms). Faixas: direcional, X A Y B ou LT LB RB RT. Esquiva: R3/L3.
+- Spooky Mix: so semanas 1 e 7, tutorial e Ooga Boogey. Personagem do jogador nao fica mais espelhado.
