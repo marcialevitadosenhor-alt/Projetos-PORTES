@@ -13,7 +13,7 @@
 
 #define W 1280
 #define H 720
-#define MAXV 36000
+#define MAXV 80000
 #define MAT(c,m) (((c) & 0x00FFFFFFu) | (uint32_t)(m) << 24)
 enum { SNOW = 240, ICE = 220, ASPHALT = 200, SKY = 180, SOFT = 160, LIGHT = 140 };
 #define RGB(r,g,b) (0xFF000000u | (uint32_t)(b) << 16 | (uint32_t)(g) << 8 | (uint32_t)(r))
@@ -44,6 +44,9 @@ static float rnd(void)
 	r = r * 1664525u + 1013904223u;
 	return (int32_t)r / 2147483648.0f;
 }
+static FILE *music;
+static int16_t mbuf[16384];
+static int mpos = 16384;
 static void audio(void)
 {
 	static float wind, gust, eng, voice, lp;
@@ -75,9 +78,16 @@ static void audio(void)
 				}
 				v += h * snd.vol;
 			}
-			v = fminf(fmaxf(v, -1), 1);
-			o[XSDK_AUDIO_FRONT_LEFT * XSDK_AUDIO_FRAME_SAMPLES + i] = v;
-			o[XSDK_AUDIO_FRONT_RIGHT * XSDK_AUDIO_FRAME_SAMPLES + i] = v;
+			float st[2] = { 0, 0 };
+			if (music) {
+				if (mpos >= 16384) {
+					if (fread(mbuf, 2, 16384, music) < 16384) { fseek(music, 0, SEEK_SET); memset(mbuf, 0, sizeof mbuf); }
+					mpos = 0;
+				}
+				st[0] = mbuf[mpos++] / 32768.0f; st[1] = mbuf[mpos++] / 32768.0f;
+			}
+			o[XSDK_AUDIO_FRONT_LEFT * XSDK_AUDIO_FRAME_SAMPLES + i] = fminf(fmaxf(v + st[0], -1), 1);
+			o[XSDK_AUDIO_FRONT_RIGHT * XSDK_AUDIO_FRAME_SAMPLES + i] = fminf(fmaxf(v + st[1], -1), 1);
 			for (int c = 2; c < XSDK_AUDIO_CHANNELS; c++) o[c * XSDK_AUDIO_FRAME_SAMPLES + i] = 0;
 		}
 		xsdk_audio_queue_frame();
@@ -132,44 +142,122 @@ static void box(float x, float y, float z, float w, float h, float d, uint32_t c
 	quad((const float[4][3]){ {a,y,e},{a,y,f},{a,t,f},{a,t,e} }, shade(c, .6f));
 	quad((const float[4][3]){ {b,y,e},{b,y,f},{b,t,f},{b,t,e} }, shade(c, .65f));
 }
+static struct { float x, z, cx, cz, mx, mz, fear, engine, t, laugh; int drive, dead, won, broke, moving; } g;
+/* face com luz calculada pela normal (sol baixo) */
+static void face(const float *a, const float *b, const float *c, const float *d, uint32_t col)
+{
+	const float u[3] = { c[0]-a[0], c[1]-a[1], c[2]-a[2] }, v[3] = { d[0]-b[0], d[1]-b[1], d[2]-b[2] };
+	const float nx = u[1]*v[2]-u[2]*v[1], ny = u[2]*v[0]-u[0]*v[2], nz = u[0]*v[1]-u[1]*v[0];
+	const float l = sqrtf(nx*nx+ny*ny+nz*nz) + 1e-5f;
+	const uint32_t k = MAT(shade(col, .5f + .5f * fabsf(-.6f*nx + .5f*ny - .62f*nz) / l), 100);
+	vert(a, k); vert(b, k); vert(c, k); vert(a, k); vert(c, k); vert(d, k);
+}
+/* tronco de cone entre dois pontos: membros, troncos, cabecas, rodas */
+static void tube(float x0, float y0, float z0, float r0, float x1, float y1, float z1, float r1, int sides, uint32_t c)
+{
+	const float dx = x1-x0, dy = y1-y0, dz = z1-z0;
+	const int horiz = fabsf(dx) > fabsf(dy);
+	for (int i = 0; i < sides; i++) {
+		float p[4][3];
+		for (int e = 0; e < 2; e++) {
+			const float g = (i + e) * 6.2831853f / sides, co = cosf(g), si = sinf(g);
+			float *lo = p[e], *hi = p[3 - e];
+			lo[0] = x0 + (horiz ? 0 : co*r0); lo[1] = y0 + (horiz ? co*r0 : 0); lo[2] = z0 + si*r0;
+			hi[0] = x0 + dx + (horiz ? 0 : co*r1); hi[1] = y0 + dy + (horiz ? co*r1 : 0); hi[2] = z0 + dz + si*r1;
+		}
+		face(p[0], p[1], p[2], p[3], c);
+	}
+}
+static void ball(float x, float y, float z, float r, uint32_t c)
+{
+	for (int k = 0; k < 6; k++) {
+		const float a = -1.5708f + k * .5236f, b = a + .5236f;
+		tube(x, y + r*sinf(a), z, r*cosf(a), x, y + r*sinf(b), z, r*cosf(b), 10, c);
+	}
+}
+/* carroceria curva: secoes ao longo de z (z, meia largura, base, topo) */
+static void hull(float x, float z, const float s[][4], int count, uint32_t c)
+{
+	for (int i = 0; i + 1 < count; i++) {
+		float r[2][6][3];
+		for (int e = 0; e < 2; e++) {
+			const float *q = s[i + e];
+			const float h = q[3] - q[2];
+			const float pr[6][2] = { {-.85f,0}, {-1,.55f}, {-.72f,1}, {.72f,1}, {1,.55f}, {.85f,0} };
+			for (int k = 0; k < 6; k++) { r[e][k][0] = x + pr[k][0]*q[1]; r[e][k][1] = q[2] + pr[k][1]*h; r[e][k][2] = z + q[0]; }
+		}
+		for (int k = 0; k < 5; k++) face(r[0][k], r[0][k+1], r[1][k+1], r[1][k], c);
+		for (int e = 0; e < 2; e++)
+			if ((e == 0 && i == 0) || (e == 1 && i == count - 2)) {
+				face(r[e][0], r[e][1], r[e][2], r[e][3], c);
+				face(r[e][0], r[e][3], r[e][4], r[e][5], c);
+			}
+	}
+}
 static void car(float x, float z, uint32_t c)
 {
-	for (int s = -1; s <= 1; s += 2)
-		for (int e = -1; e <= 1; e += 2)
-			box(x + s * 1.05f, 0, z + e * 1.35f, .35f, .7f, .8f, RGB(20,20,24));
-	box(x, .35f, z, 2, .65f, 4, c);
-	box(x, 1, z - .2f, 1.7f, .65f, 2, shade(c, .85f));
-	box(x, 1.1f, z - 1.22f, 1.45f, .42f, .04f, RGB(45,60,85)); /* vidro traseiro */
-	box(x, 1.65f, z - .2f, 1.75f, .1f, 2.05f, c);
-	box(x - .7f, .65f, z - 2.02f, .4f, .22f, .06f, RGB(255,40,30));
-	box(x + .7f, .65f, z - 2.02f, .4f, .22f, .06f, RGB(255,40,30));
-	box(x, .38f, z - 2.03f, .7f, .2f, .05f, RGB(230,230,220)); /* placa */
+	static const float body[][4] = { {-2.1f,.8f,.45f,.95f}, {-1.85f,1,.35f,1.1f}, {-.8f,1.05f,.35f,1.12f}, {.9f,1.05f,.35f,1.08f}, {1.8f,.98f,.35f,.95f}, {2.15f,.75f,.45f,.75f} };
+	static const float glass[][4] = { {-1.35f,.92f,1.05f,1.15f}, {-.9f,.88f,1.05f,1.72f}, {.25f,.86f,1.05f,1.75f}, {1,.8f,1.02f,1.1f} };
+	static const float roof[][4] = { {-.95f,.66f,1.68f,1.78f}, {-.3f,.68f,1.7f,1.86f}, {.3f,.62f,1.7f,1.8f} };
+	hull(x, z, body, 6, c);
+	hull(x, z, glass, 4, RGB(55,80,115));
+	hull(x, z, roof, 3, c);
+	for (int s = -1; s <= 1; s += 2) {
+		for (int e = -1; e <= 1; e += 2) {
+			const float wz = z + e * 1.35f, o = x + s * 1.14f;
+			tube(x + s*.8f, .45f, wz, .45f, o, .45f, wz, .45f, 14, RGB(28,28,32));
+			tube(o, .45f, wz, .45f, o + s*.01f, .45f, wz, .24f, 14, RGB(40,40,45));
+			tube(o + s*.01f, .45f, wz, .24f, o + s*.05f, .45f, wz, .01f, 14, RGB(190,195,205));
+		}
+		box(x + s*.66f, .72f, z - 2.11f, .36f, .18f, .08f, RGB(255,30,20));
+		box(x + s*.6f, .6f, z + 2.13f, .32f, .14f, .08f, RGB(255,240,190));
+		box(x + s*1.12f, 1.12f, z + .75f, .22f, .14f, .14f, c); /* retrovisor */
+		tube(x + s*.4f, .4f, z - 2.05f, .08f, x + s*.4f, .4f, z - 2.25f, .08f, 8, RGB(150,150,160));
+	}
+	box(x, .42f, z - 2.1f, 1.7f, .16f, .14f, RGB(35,35,40)); /* para-choques */
+	box(x, .42f, z + 2.12f, 1.6f, .16f, .14f, RGB(35,35,40));
+	box(x, .68f, z - 2.14f, .6f, .2f, .03f, RGB(230,230,220));
 }
-/* pinheiro: tronco e tres piramides com neve na ponta */
+/* pinheiro: tronco e seis saias irregulares com neve */
 static void pine(float x, float z, float k)
 {
-	box(x, 0, z, .45f * k, 1.2f * k, .45f * k, RGB(70,45,30));
-	for (int t = 0; t < 3; t++) {
-		const float y = (.9f + t * 1.15f) * k, r = (1.9f - t * .45f) * k;
-		const float c[4][2] = { {x-r,z-r},{x+r,z-r},{x+r,z+r},{x-r,z+r} };
-		const uint32_t col = t == 2 ? RGB(150,175,170) : RGB(30,75,55);
-		for (int f = 0; f < 4; f++) {
-			const float *p = c[f], *q = c[(f + 1) & 3];
-			const float tri[3][3] = { {p[0],y,p[1]}, {q[0],y,q[1]}, {x,y+2*k,z} };
-			const uint32_t lit = shade(col, f == 0 ? 1 : f == 2 ? .6f : .8f);
-			for (int v = 0; v < 3; v++) vert(tri[v], MAT(lit, 100));
-			for (int v = 2; v >= 0; v--) vert(tri[v], MAT(lit, 100));
+	tube(x, 0, z, .3f*k, x, 1.4f*k, z, .18f*k, 7, RGB(80,52,35));
+	for (int t = 0; t < 6; t++) {
+		const float y = (.9f + t*.55f)*k, r = (1.9f - t*.27f)*k;
+		tube(x, y, z, r, x, y + .55f*k, z, r*.45f, 9, RGB(34,82,60));
+		tube(x, y + .55f*k, z, r*.45f, x, y + .95f*k, z, .02f, 9, RGB(170,195,200));
+	}
+}
+/* boneco articulado; h acima de 2 vira a criatura */
+static void person(float x, float z, float h, uint32_t body, uint32_t head)
+{
+	const int evil = h > 2;
+	const float u = h / 1.3f, sw = sinf(g.t * (evil ? 7 : 9)) * .18f, hy = 1.55f * u;
+	for (int s = -1; s <= 1; s += 2) {
+		tube(x + s*.17f, 0, z + s*sw, .09f, x + s*.14f, .6f*u, z, evil ? .1f : .15f, 8, shade(body, .6f));
+		const float ex = x + s*(evil ? .75f : .45f), ey = evil ? .75f*u : .85f*u;
+		tube(x + s*.28f, 1.2f*u, z, .11f, ex, ey, z - s*sw, .08f, 8, body);
+		tube(ex, ey, z - s*sw, .08f, ex + s*.05f, evil ? .3f*u : .55f*u, z - s*sw - .15f, .03f, 8, evil ? body : head);
+	}
+	tube(x, .55f*u, z, evil ? .18f : .3f, x, 1.25f*u, z, evil ? .34f : .26f, 12, body);
+	ball(x, hy, z, .3f, head);
+	if (!evil) {
+		tube(x, 1.22f*u, z, .23f, x, 1.34f*u, z, .2f, 10, RGB(180,30,40)); /* cachecol */
+		ball(x, hy + .14f, z, .24f, RGB(70,45,30));
+		return;
+	}
+	for (int s = -1; s <= 1; s += 2) { /* olhos e sorriso brilham (sem luz nem neblina) */
+		for (int f = -1; f <= 1; f += 2) {
+			quad((const float[4][3]){ {x+s*.07f,hy+.05f,z+f*.31f},{x+s*.17f,hy+.09f,z+f*.3f},{x+s*.16f,hy+.14f,z+f*.3f},{x+s*.07f,hy+.1f,z+f*.31f} }, RGB(255,40,20));
+			for (int i = 0; i < 4; i++) {
+				const float a = s * i * .055f, rise = i * i * .014f;
+				quad((const float[4][3]){ {x+a,hy-.13f+rise,z+f*.31f},{x+a+s*.045f,hy-.12f+rise,z+f*.3f},{x+a+s*.04f,hy-.07f+rise,z+f*.3f},{x+a,hy-.08f+rise,z+f*.31f} }, RGB(255,245,225));
+			}
 		}
 	}
 }
-static void person(float x, float z, float h, uint32_t body, uint32_t head)
-{
-	box(x, 0, z, .7f, h, .5f, body);
-	box(x, h, z, .5f, .5f, .5f, head);
-}
 
 static const float cars[5][2] = { {-6,75}, {7,88}, {-5,102}, {9,112}, {-10,92} };
-static struct { float x, z, cx, cz, mx, mz, fear, engine, t, laugh; int drive, dead, won, broke, moving; } g;
 
 static void text(int y, uint32_t scale, uint32_t argb, const char *t)
 {
@@ -426,6 +514,7 @@ int main(void)
 			|| !NT_SUCCESS(xsdk_shader_load(&pps, post_frag.container, post_frag.container_bytes))
 			|| !NT_SUCCESS(xsdk_shader_set_vertex_layout(&pvs, layout, 3, (const uint32_t[]){ 12, 12 }))) return 1;
 	}
+	music = fopen("game:\\data\\trilha.pcm", "rb");
 	reset();
 	const float hz = (float)KeQueryPerformanceFrequency();
 	uint64_t last = __builtin_ppc_get_timebase();

@@ -42,5 +42,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           test "$(head -c 4 build/risada.xex)" = XEX2
-          gh release create "risada-$GITHUB_RUN_NUMBER" build/risada.xex --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
+          python3 -m pip install -q --break-system-packages numpy
+          mkdir -p pacote/AUltimaRisada/data
+          cp build/risada.xex pacote/AUltimaRisada/
+          python3 ports/ultima_risada/tools/trilha.py pacote/AUltimaRisada/data/trilha.pcm
+          test "$(du -sb pacote | cut -f1)" -ge 209715200
+          (cd pacote && zip -q -0 -r ../AUltimaRisada.zip AUltimaRisada)
+          gh release create "risada-$GITHUB_RUN_NUMBER" AUltimaRisada.zip --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
             --title "A Ultima Risada (teste $GITHUB_RUN_NUMBER)" --notes "Nao testado no console."

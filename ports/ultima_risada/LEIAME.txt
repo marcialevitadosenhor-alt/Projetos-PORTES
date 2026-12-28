@@ -26,5 +26,9 @@ ETAPAS 3 A 14 NO CÓDIGO (release risada-5; nada testado no console)
 13 desfoque radial na pista   14 correção de cor
 Limites: texturas sem mipmaps; FPS não medido no console; os "3 rivais" não fazem parte.
 
-PRÓXIMO PASSO: teste no console e correções.
+PACOTE (risada-6 em diante): AUltimaRisada.zip com risada.xex + data/trilha.pcm (~220 MB,
+trilha original gerada por tools/trilha.py). Modelos novos: carro curvo, pinheiros, boneco e criatura.
+O usuário pediu no mínimo 200 MB.
+
+PRÓXIMO PASSO: teste no console (imagem, FPS, engasgos na leitura da trilha).
 Não alterar ports/gabs-horror-x360.
