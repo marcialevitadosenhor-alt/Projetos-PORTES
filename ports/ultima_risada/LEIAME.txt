@@ -1,9 +1,33 @@
-A ÚLTIMA RISADA — não testada no console.
+A ÚLTIMA RISADA — Xbox 360 RGH. AINDA NÃO TESTADA NO CONSOLE.
 
-COMO OBTER O risada.xex (no repositório Projetos-PORTES):
-1. Coloque esta pasta em ports/ultima_risada.
-2. Mova .github/workflows/risada.yml para a pasta .github/workflows da RAIZ do repositório.
-3. Faça commit e push. Na aba Actions, abra "risada" e baixe o artefato UltimaRisada.
+BUILD
+Push em ports/ultima_risada/** ou em .github/workflows/risada.yml compila no GitHub Actions
+e publica a release risada-N com o risada.xex. Primeira versão: risada-1 (commit c48dd84).
 
-Controles: analógico esquerdo anda/dirige; segure A ao lado do carro vermelho para religar;
+CONTROLES
+Analógico esquerdo anda/dirige; segure A ao lado do carro vermelho para religar;
 fique parado encostado num carro cinza para se esconder; START reinicia; BACK sai.
+Barra de cima = medo; barra verde = motor.
+
+FUNCIONA (no código e no build; falta confirmar no console)
+Dirigir, carro quebrar, andar, esconder, três sustos, criatura, religar o motor,
+cores de tela para derrota e vitória.
+
+FALTA (uma etapa por vez, um .xex por etapa, esperando o OK do usuário)
+1 FPS, menu, textos, pausa, vitória/derrota   8 sombras suaves das árvores
+2 som (vento, motor, passos, rádio, risada)   9 reflexo planar no lago
+3 ruído procedural em textura                10 dispersão de luz na neve
+4 normais DXN                                11 partículas de neve nas rodas
+5 rugosidade                                 12 faróis volumétricos
+6 oclusão sob os carros                      13 desfoque de movimento
+7 céu HDRI                                   14 correção de cor
+Usar a técnica real onde hoje há versão simples. Sons originais ou livres.
+
+DESEMPENHO
+Hoje: xsdk_present_open(..., swap_interval 2) = 30 fps, com dt fixo de 1/30.
+Meta pedida: 170 fps. A TV atualiza a 60 Hz; acima disso só como taxa interna, sem vsync.
+Na etapa 1: medir o tempo real do quadro e tirar o dt fixo.
+
+PRÓXIMO PASSO
+Aguardar o teste da risada-1 no console; depois do OK, fazer a etapa 1.
+Não alterar ports/gabs-horror-x360.
