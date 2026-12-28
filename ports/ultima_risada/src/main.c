@@ -50,8 +50,33 @@ static void box(float x, float y, float z, float w, float h, float d, uint32_t c
 }
 static void car(float x, float z, uint32_t c)
 {
-	box(x, .3f, z, 2, .8f, 4, c);
-	box(x, 1.1f, z - .3f, 1.8f, .7f, 2, shade(c, .8f));
+	for (int s = -1; s <= 1; s += 2)
+		for (int e = -1; e <= 1; e += 2)
+			box(x + s * 1.05f, 0, z + e * 1.35f, .35f, .7f, .8f, RGB(20,20,24));
+	box(x, .35f, z, 2, .65f, 4, c);
+	box(x, 1, z - .2f, 1.7f, .65f, 2, shade(c, .85f));
+	box(x, 1.1f, z - 1.22f, 1.45f, .42f, .04f, RGB(45,60,85)); /* vidro traseiro */
+	box(x, 1.65f, z - .2f, 1.75f, .1f, 2.05f, c);
+	box(x - .7f, .65f, z - 2.02f, .4f, .22f, .06f, RGB(255,40,30));
+	box(x + .7f, .65f, z - 2.02f, .4f, .22f, .06f, RGB(255,40,30));
+	box(x, .38f, z - 2.03f, .7f, .2f, .05f, RGB(230,230,220)); /* placa */
+}
+/* pinheiro: tronco e tres piramides com neve na ponta */
+static void pine(float x, float z, float k)
+{
+	box(x, 0, z, .45f * k, 1.2f * k, .45f * k, RGB(70,45,30));
+	for (int t = 0; t < 3; t++) {
+		const float y = (.9f + t * 1.15f) * k, r = (1.9f - t * .45f) * k;
+		const float c[4][2] = { {x-r,z-r},{x+r,z-r},{x+r,z+r},{x-r,z+r} };
+		const uint32_t col = t == 2 ? RGB(150,175,170) : RGB(30,75,55);
+		for (int f = 0; f < 4; f++) {
+			const float *p = c[f], *q = c[(f + 1) & 3];
+			const float tri[3][3] = { {p[0],y,p[1]}, {q[0],y,q[1]}, {x,y+2*k,z} };
+			const uint32_t lit = shade(col, f == 0 ? 1 : f == 2 ? .6f : .8f);
+			for (int v = 0; v < 3; v++) vert(tri[v], lit);
+			for (int v = 2; v >= 0; v--) vert(tri[v], lit);
+		}
+	}
 }
 static void person(float x, float z, float h, uint32_t body, uint32_t head)
 {
@@ -62,10 +87,15 @@ static void person(float x, float z, float h, uint32_t body, uint32_t head)
 static const float cars[5][2] = { {-6,75}, {7,88}, {-5,102}, {9,112}, {-10,92} };
 static struct { float x, z, cx, cz, mx, mz, fear, engine, t, laugh; int drive, dead, won, broke, moving; } g;
 
+static float road(float z)
+{
+	return z < 50 ? 7 * sinf((z - 50) * .06f) : z > 140 ? 7 * sinf((z - 140) * .05f) : 0;
+}
+
 static void reset(void)
 {
 	memset(&g, 0, sizeof g);
-	g.drive = 1; g.mx = 0; g.mz = 130;
+	g.drive = 1; g.x = road(0); g.cx = g.x; g.mx = 0; g.mz = 130;
 }
 
 static void update(float ax, float ay, unsigned b, float dt)
@@ -73,9 +103,9 @@ static void update(float ax, float ay, unsigned b, float dt)
 	if (g.dead || g.won) return;
 	g.t += dt;
 	if (g.drive) {
-		g.x += ax * 8 * dt;
-		g.x = fminf(fmaxf(g.x, -4), 4);
 		g.z += (ay > 0 ? ay : 0) * 18 * dt;
+		g.x += ax * 12 * dt;
+		g.x = fminf(fmaxf(g.x, road(g.z) - 4), road(g.z) + 4);
 		g.cx = g.x; g.cz = g.z; g.moving = ay > 0;
 		if (!g.broke && g.z > 80) { g.broke = 1; g.drive = 0; g.x += 2; g.t = 0; }
 		if (g.broke && g.z > 220) g.won = 1;
@@ -122,19 +152,27 @@ static void scene(void)
 	for (int i = -10; i < 10; i++)
 		for (int k = (int)(g.z / 4) - 3; k < (int)(g.z / 4) + 14; k++)
 			flat(i * 4 + 2, 0, k * 4 + 2, 2, 2, shade(RGB(185,192,212), .86f + .14f * noise(i, k)));
-	quad((const float[4][3]){ {-5,.02f,-10},{5,.02f,-10},{5,.02f,260},{-5,.02f,260} }, RGB(60,62,70));
+	const float seg = floorf(g.z / 4) * 4;
+	for (float z = seg - 16; z < seg + 72; z += 4) {
+		const float r = road(z), t = road(z + 4);
+		quad((const float[4][3]){ {r-5,.02f,z},{r+5,.02f,z},{t+5,.02f,z+4},{t-5,.02f,z+4} }, RGB(60,62,70));
+		for (int s = -1; s <= 1; s += 2) /* banco de neve na borda */
+			quad((const float[4][3]){ {r+s*5,.025f,z},{r+s*5.8f,.025f,z},{t+s*5.8f,.025f,z+4},{t+s*5,.025f,z+4} }, RGB(225,232,245));
+		if (!((int)z & 4))
+			quad((const float[4][3]){ {r-.12f,.03f,z},{r+.12f,.03f,z},{t+.12f,.03f,z+4},{t-.12f,.03f,z+4} }, RGB(220,180,60));
+	}
 	quad((const float[4][3]){ {-28,.03f,85},{-12,.03f,85},{-12,.03f,120},{-28,.03f,120} }, RGB(90,130,170));
-	const float from = floorf(g.z / 7) * 7 - 14;
-	for (float z = from; z < from + 70; z += 7)
-		for (int s = -1; s <= 1; s += 2) {
-			const float x = s * (13 + fmodf(fabsf(z) * 1.7f, 6));
-			if (s < 0 && z > 82 && z < 122) continue; /* lago */
-			/* sombra longa de fim de tarde */
-			flat(x - 4, .045f, z + .6f, 4, .25f, RGB(105,108,145));
-			box(x, 0, z, .5f, 5, .5f, RGB(55,40,35));
-			box(x, 3.5f, z, 2.6f, .2f, .2f, RGB(55,40,35));
-			box(x, 4.3f, z, .2f, .2f, 1.8f, RGB(55,40,35));
-		}
+	const float from = floorf(g.z / 5) * 5 - 15;
+	for (float z = from; z < from + 85; z += 5)
+		for (int s = -1; s <= 1; s += 2)
+			for (int row = 0; row < 2; row++) {
+				const float n1 = noise((int)z, s * 3 + row);
+				const float x = road(z) + s * (13 + row * 7 + n1 * 4);
+				if (s < 0 && z > 82 && z < 122) continue; /* lago */
+				/* sombra longa de fim de tarde */
+				if (!row) flat(x - 3.5f, .045f, z + .6f, 3.5f, .4f, RGB(105,108,145));
+				pine(x, z + row * 2.5f, .9f + n1 * .6f);
+			}
 	for (int i = 0; i < 5; i++) flat(cars[i][0], .05f, cars[i][1], 1.3f, 2.3f, RGB(75,78,100));
 	flat(g.cx, .055f, g.cz, 1.3f, 2.3f, RGB(75,78,100));
 	/* neve saindo das rodas */
@@ -147,7 +185,7 @@ static void scene(void)
 	if (!g.drive && g.x < -12 && g.x > -28 && g.z > 85 && g.z < 120 && !(g.t > 20 && g.t < 30))
 		flat(g.x, .05f, g.z - .9f, .35f, .9f, RGB(75,60,130));
 	for (int i = 0; i < 5; i++) car(cars[i][0], cars[i][1], RGB(80,90,100));
-	car(g.cx, g.cz, RGB(150,25,30));
+	car(g.cx, g.cz, RGB(235,110,15));
 	if (!g.drive) {
 		person(g.x, g.z, 1.3f, RGB(90,40,120), RGB(235,235,225));
 		/* susto 1: pegadas */
@@ -201,6 +239,10 @@ int main(void)
 		float ax = in.gamepad.thumb_lx / 32768.0f, ay = in.gamepad.thumb_ly / 32768.0f;
 		if (fabsf(ax) < .25f) ax = 0;
 		if (fabsf(ay) < .25f) ay = 0;
+		if (b & INPUT_GAMEPAD_DPAD_LEFT) ax = -1;
+		if (b & INPUT_GAMEPAD_DPAD_RIGHT) ax = 1;
+		if (b & INPUT_GAMEPAD_DPAD_UP) ay = 1;
+		if (b & INPUT_GAMEPAD_DPAD_DOWN) ay = -1;
 		update(ax, ay, b, 1.0f / 30);
 
 		buf ^= 1; n = 0;

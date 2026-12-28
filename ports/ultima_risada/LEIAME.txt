@@ -5,7 +5,7 @@ Push em ports/ultima_risada/** ou em .github/workflows/risada.yml compila no Git
 e publica a release risada-N com o risada.xex. Primeira versão: risada-1 (commit c48dd84).
 
 CONTROLES
-Analógico esquerdo anda/dirige; segure A ao lado do carro vermelho para religar;
+Analógico esquerdo ou setas andam/dirigem; segure A ao lado do carro laranja para religar;
 fique parado encostado num carro cinza para se esconder; START reinicia; BACK sai.
 Barra de cima = medo; barra verde = motor.
 
@@ -28,6 +28,10 @@ Hoje: xsdk_present_open(..., swap_interval 2) = 30 fps, com dt fixo de 1/30.
 Meta pedida: 170 fps. A TV atualiza a 60 Hz; acima disso só como taxa interna, sem vsync.
 Na etapa 1: medir o tempo real do quadro e tirar o dt fixo.
 
+REFERÊNCIA VISUAL (pedido do usuário; não é jogo de corrida)
+Neve, carro laranja visto por trás, estrada com curvas, pinheiros. Aplicada em geometria simples.
+Os "3 rivais" do prompt de referência não foram incluídos.
+
 PRÓXIMO PASSO
-Aguardar o teste da risada-1 no console; depois do OK, fazer a etapa 1.
+Aguardar o teste no console; depois do OK, fazer a etapa 1.
 Não alterar ports/gabs-horror-x360.
