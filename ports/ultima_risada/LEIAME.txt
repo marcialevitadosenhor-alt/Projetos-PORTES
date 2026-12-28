@@ -13,25 +13,20 @@ FUNCIONA (no código e no build; falta confirmar no console)
 Dirigir, carro quebrar, andar, esconder, três sustos, criatura, religar o motor,
 cores de tela para derrota e vitória.
 
-FALTA (uma etapa por vez, um .xex por etapa, esperando o OK do usuário)
-1 FPS, menu, textos, pausa, vitória/derrota   8 sombras suaves das árvores
-2 som (vento, motor, passos, rádio, risada)   9 reflexo planar no lago
-3 ruído procedural em textura                10 dispersão de luz na neve
-4 normais DXN                                11 partículas de neve nas rodas
-5 rugosidade                                 12 faróis volumétricos
-6 oclusão sob os carros                      13 desfoque de movimento
-7 céu HDRI                                   14 correção de cor
-Usar a técnica real onde hoje há versão simples. Sons originais ou livres.
+ETAPAS 1 e 2 FEITAS NO CÓDIGO (falta testar no console): FPS, menu, textos, pausa, vitória/derrota;
+som sintetizado em src/main.c (vento, motor, passos, rádio atrasado, risadas). Pausa: START; Y volta ao menu.
+Vídeo: vsync 60 Hz (swap_interval 1), dt real. Meta de 170 fps não é visível numa TV de 60 Hz.
 
-DESEMPENHO
-Hoje: xsdk_present_open(..., swap_interval 2) = 30 fps, com dt fixo de 1/30.
-Meta pedida: 170 fps. A TV atualiza a 60 Hz; acima disso só como taxa interna, sem vsync.
-Na etapa 1: medir o tempo real do quadro e tirar o dt fixo.
+ENTREGA (pedido do usuário): só mandar o link quando TODAS as etapas estiverem prontas.
 
-REFERÊNCIA VISUAL (pedido do usuário; não é jogo de corrida)
-Neve, carro laranja visto por trás, estrada com curvas, pinheiros. Aplicada em geometria simples.
-Os "3 rivais" do prompt de referência não foram incluídos.
+FALTA, na ordem
+3 ruído procedural em textura    9 reflexo planar no lago
+4 normais DXN                   10 dispersão de luz na neve
+5 rugosidade                    11 partículas de neve nas rodas
+6 oclusão sob os carros         12 faróis volumétricos
+7 céu HDRI                      13 desfoque de movimento
+8 sombras suaves das árvores    14 correção de cor
+Usar a técnica real onde hoje há versão simples.
 
-PRÓXIMO PASSO
-Aguardar o teste no console; depois do OK, fazer a etapa 1.
+PRÓXIMO PASSO: etapa 3 (textura com UV no world.vert/frag).
 Não alterar ports/gabs-horror-x360.

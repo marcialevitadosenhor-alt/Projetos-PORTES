@@ -1,4 +1,7 @@
 #include <math.h>
+#include <stdio.h>
+#include "xsdk/audio.h"
+#include "xsdk/text.h"
 #include <string.h>
 #include "xsdk/gpu.h"
 #include "xsdk/kernel.h"
@@ -20,6 +23,60 @@ static XsdkDepthStencilState depth;
 static volatile uint32_t *vpos[2], *vatt[2];
 static int buf, n;
 
+enum { MENU, PLAY, PAUSE };
+static int state = MENU;
+
+/* som sintetizado aqui mesmo (original): vento, motor, passos, radio e risadas */
+static struct { float laugh, len, pitch, vol, echo, step, engine, walk; int radio; } snd;
+static void laugh(float len, float pitch, float vol, int radio)
+{
+	snd.laugh = snd.len = len; snd.pitch = pitch; snd.vol = vol; snd.radio = radio;
+}
+static float rnd(void)
+{
+	static uint32_t r = 1;
+	r = r * 1664525u + 1013904223u;
+	return (int32_t)r / 2147483648.0f;
+}
+static void audio(void)
+{
+	static float wind, gust, eng, voice, lp;
+	float *o;
+	while (NT_SUCCESS(xsdk_audio_next_frame(0, &o))) {
+		for (int i = 0; i < XSDK_AUDIO_FRAME_SAMPLES; i++) {
+			const float dt = 1.0f / XSDK_AUDIO_RATE_HZ;
+			gust += dt * .7f; if (gust > 6.2831853f) gust -= 6.2831853f;
+			wind += (rnd() - wind) * (.015f + .01f * sinf(gust));
+			float v = wind * (.45f + .2f * sinf(gust));
+			if (snd.engine > 0) {
+				eng += (42 + 48 * snd.engine) * dt; eng -= (int)eng;
+				v += (eng - .5f) * .16f + (eng < .3f ? .05f : -.02f);
+			}
+			if (snd.walk > 0) {
+				snd.step -= dt;
+				if (snd.step < -.3f) snd.step = .09f;
+				if (snd.step > 0) v += rnd() * snd.step * 3;
+			}
+			if (snd.laugh > 0) {
+				snd.laugh -= dt;
+				const float el = snd.len - snd.laugh, syl = fmodf(el * 5.5f, 1);
+				voice += snd.pitch * (1.25f - syl * .5f - el * .05f) * dt; voice -= (int)voice;
+				float h = sinf(6.2831853f * voice) + .6f * sinf(12.566371f * voice) + .4f * sinf(31.415927f * voice) + rnd() * .4f;
+				h *= syl < .55f ? sinf(syl / .55f * 3.14159265f) : 0;
+				if (snd.radio) { /* voz fina e chiada */
+					lp += (h - lp) * .12f;
+					h = (h - lp) * .8f + rnd() * .15f;
+				}
+				v += h * snd.vol;
+			}
+			v = fminf(fmaxf(v, -1), 1);
+			o[XSDK_AUDIO_FRONT_LEFT * XSDK_AUDIO_FRAME_SAMPLES + i] = v;
+			o[XSDK_AUDIO_FRONT_RIGHT * XSDK_AUDIO_FRAME_SAMPLES + i] = v;
+			for (int c = 2; c < XSDK_AUDIO_CHANNELS; c++) o[c * XSDK_AUDIO_FRAME_SAMPLES + i] = 0;
+		}
+		xsdk_audio_queue_frame();
+	}
+}
 static uint32_t bits(float f) { uint32_t u; memcpy(&u, &f, 4); return u; }
 static void vert(const float *p, uint32_t c)
 {
@@ -87,6 +144,45 @@ static void person(float x, float z, float h, uint32_t body, uint32_t head)
 static const float cars[5][2] = { {-6,75}, {7,88}, {-5,102}, {9,112}, {-10,92} };
 static struct { float x, z, cx, cz, mx, mz, fear, engine, t, laugh; int drive, dead, won, broke, moving; } g;
 
+static void text(int y, uint32_t scale, uint32_t argb, const char *t)
+{
+	uint32_t tw, th;
+	xsdk_text_measure(t, scale, &tw, &th);
+	const int x = (W - (int)tw) / 2;
+	xsdk_text_draw(x + 2, y + 2, scale, 0xFF000000, t);
+	xsdk_text_draw(x, y, scale, argb, t);
+}
+static void hud(float fps)
+{
+	char t[24];
+	snprintf(t, sizeof t, "%d FPS", (int)(fps + .5f));
+	xsdk_text_draw(W - 150, 40, 2, 0xFFFFFFFF, t);
+	if (state == MENU) {
+		text(90, 6, 0xFFFF3030, "A ÚLTIMA RISADA");
+		text(240, 2, 0xFFFFFFFF, "Véspera de inverno. Você volta para casa pela estrada do lago.\nNo rádio, alguém ri. Sempre um pouco atrasado.");
+		text(520, 3, 0xFFFFD000, "APERTE A");
+		text(620, 2, 0xFFCCCCCC, "Analógico ou setas: mover   START: pausa   BACK: sair");
+		return;
+	}
+	if (state == PAUSE) {
+		text(260, 5, 0xFFFFFFFF, "PAUSADO");
+		text(400, 2, 0xFFFFFFFF, "START ou A: continuar    Y: menu    BACK: sair");
+		return;
+	}
+	xsdk_text_draw(64, 14, 1, 0xFFFFFFFF, "MEDO / MOTOR");
+	const char *m = 0;
+	if (g.dead) { text(260, 6, 0xFFFFFFFF, "ELE RIU POR ÚLTIMO"); text(430, 2, 0xFFFFFFFF, "A: voltar ao menu"); }
+	else if (g.won) { text(260, 6, 0xFF201000, "VOCÊ ESCAPOU"); text(430, 2, 0xFF201000, "Mas o rádio continua rindo.\nA: voltar ao menu"); }
+	else if (g.drive && !g.broke) m = g.z < 35 ? "Siga a estrada até em casa." : "Rádio: \"...você ouviu? Eu ri primeiro.\"";
+	else if (g.drive) m = "O motor pegou. Fuja!";
+	else if (g.t < 6) m = "O carro morreu. Desça e olhe em volta.";
+	else if (g.t < 14) m = "Pegadas. Elas não são suas.";
+	else if (g.t < 20) m = "Os faróis acenderam sozinhos.";
+	else if (g.t < 30) m = "No lago, o seu reflexo não se mexe.";
+	else m = g.engine > 0 ? "Religando... não solte o A!" : "Volte ao carro laranja e segure A. Carros cinza escondem.";
+	if (m) text(640, 2, 0xFFFFFFFF, m);
+}
+
 static float road(float z)
 {
 	return z < 50 ? 7 * sinf((z - 50) * .06f) : z > 140 ? 7 * sinf((z - 140) * .05f) : 0;
@@ -94,6 +190,7 @@ static float road(float z)
 
 static void reset(void)
 {
+	memset(&snd, 0, sizeof snd);
 	memset(&g, 0, sizeof g);
 	g.drive = 1; g.x = road(0); g.cx = g.x; g.mx = 0; g.mz = 130;
 }
@@ -103,7 +200,9 @@ static void update(float ax, float ay, unsigned b, float dt)
 	if (g.dead || g.won) return;
 	g.t += dt;
 	if (g.drive) {
+		const float before = g.z;
 		g.z += (ay > 0 ? ay : 0) * 18 * dt;
+		if (!g.broke && before < 35 && g.z >= 35) { laugh(2.2f, 330, .22f, 1); snd.echo = 3; }
 		g.x += ax * 12 * dt;
 		g.x = fminf(fmaxf(g.x, road(g.z) - 4), road(g.z) + 4);
 		g.cx = g.x; g.cz = g.z; g.moving = ay > 0;
@@ -122,13 +221,14 @@ static void update(float ax, float ay, unsigned b, float dt)
 	g.fear += (dist < 18 ? .12f : g.t > 10 ? .02f : .008f) * dt;
 	if (hidden) g.fear -= .08f * dt;
 	g.fear = fminf(fmaxf(g.fear, 0), 1);
+	if (snd.laugh <= 0 && g.fear > .66f && g.laugh < -6) laugh(1.5f, 420, .12f, 0);
 	g.laugh -= dt;
 	if (g.fear > .66f && g.laugh < -6) g.laugh = 2; /* risada nervosa */
 
 	if (g.t > 30) { /* a criatura so caca depois dos sustos */
 		const float v = (g.laugh > 0 ? 4.6f : hidden ? -1 : 3) * dt;
 		g.mx += dx / dist * v; g.mz += dz / dist * v;
-		if (dist < 1.2f && !hidden) g.dead = 1;
+		if (dist < 1.2f && !hidden) { g.dead = 1; laugh(5, 130, .45f, 0); }
 	}
 	if ((b & INPUT_GAMEPAD_A) && fabsf(g.x - g.cx) < 3 && fabsf(g.z - g.cz) < 4) g.engine += dt / 6;
 	else g.engine = fmaxf(g.engine - dt / 12, 0);
@@ -205,7 +305,7 @@ static void scene(void)
 int main(void)
 {
 	uint32_t width, height;
-	if (!NT_SUCCESS(xsdk_gpu_open()) || !NT_SUCCESS(xsdk_present_open(XSDK_DISPLAY_720P, 2, 2, &width, &height))) return 1;
+	if (!NT_SUCCESS(xsdk_gpu_open()) || !NT_SUCCESS(xsdk_present_open(XSDK_DISPLAY_720P, 2, 1, &width, &height))) return 1;
 	static const XsdkVertexElement layout[] = {
 		{ .usage = XSDK_USAGE_POSITION, .format = XSDK_VERTEX_FLOAT3, .stream = 0 },
 		{ .usage = XSDK_USAGE_COLOR, .format = XSDK_VERTEX_UBYTE4N, .stream = 1, .offset_bytes = 8 },
@@ -229,13 +329,29 @@ int main(void)
 		vatt[i] = xsdk_gpu_alloc(MAXV * 12);
 		if (!vpos[i] || !vatt[i]) return 1;
 	}
+	if (!NT_SUCCESS(xsdk_text_open()) || !NT_SUCCESS(xsdk_audio_open(XSDK_AUDIO_FRAMES_AHEAD_MAX))) return 1;
 	reset();
+	const float hz = (float)KeQueryPerformanceFrequency();
+	uint64_t last = __builtin_ppc_get_timebase();
+	unsigned prev = 0;
+	float fps = 60;
 	for (;;) {
 		INPUT_STATE in = { 0 };
 		if (XamInputGetState(0, 0, &in) != ERROR_SUCCESS) memset(&in, 0, sizeof in);
 		const unsigned b = in.gamepad.buttons;
+		const unsigned hit = b & ~prev;
+		prev = b;
 		if (b & INPUT_GAMEPAD_BACK) break;
-		if (b & INPUT_GAMEPAD_START) reset();
+		const uint64_t now = __builtin_ppc_get_timebase();
+		const float real = (now - last) / hz, dt = fminf(real, .05f);
+		last = now;
+		if (real > 0) fps += (1 / real - fps) * .05f;
+		if (state == MENU) { if (hit & INPUT_GAMEPAD_A) { reset(); state = PLAY; } }
+		else if (state == PAUSE) {
+			if (hit & (INPUT_GAMEPAD_START | INPUT_GAMEPAD_A)) state = PLAY;
+			if (hit & INPUT_GAMEPAD_Y) { reset(); state = MENU; }
+		} else if (g.dead || g.won) { if (hit & INPUT_GAMEPAD_A) { reset(); state = MENU; } }
+		else if (hit & INPUT_GAMEPAD_START) state = PAUSE;
 		float ax = in.gamepad.thumb_lx / 32768.0f, ay = in.gamepad.thumb_ly / 32768.0f;
 		if (fabsf(ax) < .25f) ax = 0;
 		if (fabsf(ay) < .25f) ay = 0;
@@ -243,7 +359,12 @@ int main(void)
 		if (b & INPUT_GAMEPAD_DPAD_RIGHT) ax = 1;
 		if (b & INPUT_GAMEPAD_DPAD_UP) ay = 1;
 		if (b & INPUT_GAMEPAD_DPAD_DOWN) ay = -1;
-		update(ax, ay, b, 1.0f / 30);
+		if (state == PLAY) update(ax, ay, b, dt);
+		const int playing = state == PLAY && !g.dead && !g.won;
+		snd.engine = playing && g.drive ? .2f + (ay > 0 ? .8f * ay : 0) : 0;
+		snd.walk = playing && !g.drive && (ax || ay);
+		if (playing && snd.echo > 0 && (snd.echo -= dt) <= 0) laugh(2.2f, 300, .12f, 1);
+		audio();
 
 		buf ^= 1; n = 0;
 		scene();
@@ -277,10 +398,12 @@ int main(void)
 		xsdk_gpu_set_vertex_constants(WORLD_VERT_PUSH, id, WORLD_VERT_PUSH_REGISTERS);
 		xsdk_gpu_set_vertices(0, xsdk_gpu_address(vpos[buf]) + world * 12, (n - world) * 12);
 		xsdk_gpu_set_vertices(1, xsdk_gpu_address(vatt[buf]) + world * 12, (n - world) * 12);
-		xsdk_gpu_draw(XSDK_PRIMITIVE_TRIANGLE_LIST, n - world);
+		if (state == PLAY) xsdk_gpu_draw(XSDK_PRIMITIVE_TRIANGLE_LIST, n - world);
+		hud(fps);
 		/* cor de limpeza do proximo quadro: entardecer, derrota ou vitoria */
 		xsdk_gpu_resolve(address, W, H, g.dead ? 0xFF500000 : g.won ? 0xFFF0B060 : 0xFF3A2A40);
 		xsdk_present_end();
 	}
+	xsdk_audio_close();
 	return 0;
 }
