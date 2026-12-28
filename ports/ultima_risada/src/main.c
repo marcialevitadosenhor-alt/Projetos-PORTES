@@ -14,9 +14,15 @@
 #define W 1280
 #define H 720
 #define MAXV 36000
+#define MAT(c,m) (((c) & 0x00FFFFFFu) | (uint32_t)(m) << 24)
+enum { SNOW = 240, ICE = 220, ASPHALT = 200, SKY = 180, SOFT = 160, LIGHT = 140 };
 #define RGB(r,g,b) (0xFF000000u | (uint32_t)(b) << 16 | (uint32_t)(g) << 8 | (uint32_t)(r))
 
-static XsdkShader vs, ps;
+static XsdkShader vs, ps, pvs, pps;
+static XsdkTexture noisetex, normtex, refl, shot;
+static XsdkSamplerState wrap;
+static XsdkDepthStencilState nowrite;
+static XsdkBlendState alpha, add;
 static XsdkTexture white;
 static XsdkSamplerState sampler;
 static XsdkDepthStencilState depth;
@@ -78,26 +84,47 @@ static void audio(void)
 	}
 }
 static uint32_t bits(float f) { uint32_t u; memcpy(&u, &f, 4); return u; }
-static void vert(const float *p, uint32_t c)
+static void vertuv(const float *p, float u, float v, uint32_t c)
 {
 	if (n >= MAXV) return;
 	for (int k = 0; k < 3; k++) vpos[buf][n * 3 + k] = bits(p[k]);
-	vatt[buf][n * 3] = vatt[buf][n * 3 + 1] = bits(.5f);
+	vatt[buf][n * 3] = bits(u); vatt[buf][n * 3 + 1] = bits(v);
 	vatt[buf][n * 3 + 2] = c;
 	n++;
 }
+static void vert(const float *p, uint32_t c) { vertuv(p, .5f, .5f, c); }
 static void quad(const float q[4][3], uint32_t c)
 {
 	static const int i[12] = { 0,1,2, 0,2,3, 2,1,0, 3,2,0 }; /* dois lados */
 	for (int k = 0; k < 12; k++) vert(q[i[k]], c);
 }
+/* quad com UV 0..1 para sombras, flocos, luz e ceu (um lado) */
+static void quv(const float q[4][3], uint32_t c)
+{
+	static const int i[6] = { 0,1,2, 0,2,3 };
+	static const float uv[4][2] = { {0,0},{1,0},{1,1},{0,1} };
+	for (int k = 0; k < 6; k++) vertuv(q[i[k]], uv[i[k]][0], uv[i[k]][1], c);
+}
+static void blob(float x, float y, float z, float w, float d, uint32_t c)
+{
+	quv((const float[4][3]){ {x-w,y,z-d},{x+w,y,z-d},{x+w,y,z+d},{x-w,y,z+d} }, MAT(c, SOFT));
+}
+static void beam(float x, float z, float len)
+{
+	for (int s = -1; s <= 1; s += 2)
+		for (int k = 0; k < 4; k++) { /* fatias empilhadas */
+			const float y = .25f + k * .22f, o = x + s * .7f;
+			quv((const float[4][3]){ {o-.3f,.75f,z+2},{o+.3f,.75f,z+2},{o+3,y,z+len},{o-3,y,z+len} }, MAT(RGB(255,215,150), LIGHT));
+		}
+}
 static uint32_t shade(uint32_t c, float s)
 {
-	return RGB((c & 255) * s, (c >> 8 & 255) * s, (c >> 16 & 255) * s);
+	return MAT(RGB((c & 255) * s, (c >> 8 & 255) * s, (c >> 16 & 255) * s), c >> 24);
 }
 /* caixa apoiada em y, centro em x,z */
 static void box(float x, float y, float z, float w, float h, float d, uint32_t c)
 {
+	c = MAT(c, 100);
 	const float a = x - w / 2, b = x + w / 2, e = z - d / 2, f = z + d / 2, t = y + h;
 	quad((const float[4][3]){ {a,t,e},{b,t,e},{b,t,f},{a,t,f} }, c);
 	quad((const float[4][3]){ {a,y,e},{b,y,e},{b,t,e},{a,t,e} }, shade(c, .75f));
@@ -130,8 +157,8 @@ static void pine(float x, float z, float k)
 			const float *p = c[f], *q = c[(f + 1) & 3];
 			const float tri[3][3] = { {p[0],y,p[1]}, {q[0],y,q[1]}, {x,y+2*k,z} };
 			const uint32_t lit = shade(col, f == 0 ? 1 : f == 2 ? .6f : .8f);
-			for (int v = 0; v < 3; v++) vert(tri[v], lit);
-			for (int v = 2; v >= 0; v--) vert(tri[v], lit);
+			for (int v = 0; v < 3; v++) vert(tri[v], MAT(lit, 100));
+			for (int v = 2; v >= 0; v--) vert(tri[v], MAT(lit, 100));
 		}
 	}
 }
@@ -245,23 +272,28 @@ static float noise(int x, int z)
 	h = (h ^ h >> 13) * 1274126177u;
 	return (h >> 24) / 255.0f;
 }
+static int ground_end, solid_end, soft_end;
 static void scene(void)
 {
-	flat(0, -.05f, 125, 60, 135, RGB(160,170,195));
-	/* neve com ruido procedural, so perto da camera */
-	for (int i = -10; i < 10; i++)
-		for (int k = (int)(g.z / 4) - 3; k < (int)(g.z / 4) + 14; k++)
-			flat(i * 4 + 2, 0, k * 4 + 2, 2, 2, shade(RGB(185,192,212), .86f + .14f * noise(i, k)));
+	/* ceu em coordenadas de tela */
+	static const float sk[4][3] = { {-1,1,.9999f},{1,1,.9999f},{1,-1,.9999f},{-1,-1,.9999f} };
+	static const int si[6] = { 0,1,2, 0,2,3 };
+	for (int k = 0; k < 6; k++) vertuv(sk[si[k]], sk[si[k]][0], sk[si[k]][1], MAT(0, SKY));
+	quad((const float[4][3]){ {-60,-.05f,-10},{60,-.05f,-10},{60,-.05f,260},{-60,-.05f,260} }, MAT(RGB(215,222,240), SNOW));
 	const float seg = floorf(g.z / 4) * 4;
 	for (float z = seg - 16; z < seg + 72; z += 4) {
 		const float r = road(z), t = road(z + 4);
-		quad((const float[4][3]){ {r-5,.02f,z},{r+5,.02f,z},{t+5,.02f,z+4},{t-5,.02f,z+4} }, RGB(60,62,70));
-		for (int s = -1; s <= 1; s += 2) /* banco de neve na borda */
-			quad((const float[4][3]){ {r+s*5,.025f,z},{r+s*5.8f,.025f,z},{t+s*5.8f,.025f,z+4},{t+s*5,.025f,z+4} }, RGB(225,232,245));
+		quad((const float[4][3]){ {r-5,.02f,z},{r+5,.02f,z},{t+5,.02f,z+4},{t-5,.02f,z+4} }, MAT(RGB(62,62,70), ASPHALT));
+		for (int s = -1; s <= 1; s += 2)
+			quad((const float[4][3]){ {r+s*5,.025f,z},{r+s*5.8f,.025f,z},{t+s*5.8f,.025f,z+4},{t+s*5,.025f,z+4} }, MAT(RGB(235,240,250), SNOW));
 		if (!((int)z & 4))
-			quad((const float[4][3]){ {r-.12f,.03f,z},{r+.12f,.03f,z},{t+.12f,.03f,z+4},{t-.12f,.03f,z+4} }, RGB(220,180,60));
+			quad((const float[4][3]){ {r-.12f,.03f,z},{r+.12f,.03f,z},{t+.12f,.03f,z+4},{t-.12f,.03f,z+4} }, MAT(RGB(220,180,60), ASPHALT));
 	}
-	quad((const float[4][3]){ {-28,.03f,85},{-12,.03f,85},{-12,.03f,120},{-28,.03f,120} }, RGB(90,130,170));
+	quad((const float[4][3]){ {-28,.03f,85},{-12,.03f,85},{-12,.03f,120},{-28,.03f,120} }, MAT(RGB(90,120,165), ICE));
+	/* marcas de pneu */
+	for (int s = -1; s <= 1; s += 2)
+		quad((const float[4][3]){ {g.cx+s-.2f,.035f,g.cz-14},{g.cx+s+.2f,.035f,g.cz-14},{g.cx+s+.2f,.035f,g.cz},{g.cx+s-.2f,.035f,g.cz} }, MAT(RGB(35,36,45), ASPHALT));
+	ground_end = n;
 	const float from = floorf(g.z / 5) * 5 - 15;
 	for (float z = from; z < from + 85; z += 5)
 		for (int s = -1; s <= 1; s += 2)
@@ -269,37 +301,44 @@ static void scene(void)
 				const float n1 = noise((int)z, s * 3 + row);
 				const float x = road(z) + s * (13 + row * 7 + n1 * 4);
 				if (s < 0 && z > 82 && z < 122) continue; /* lago */
-				/* sombra longa de fim de tarde */
-				if (!row) flat(x - 3.5f, .045f, z + .6f, 3.5f, .4f, RGB(105,108,145));
 				pine(x, z + row * 2.5f, .9f + n1 * .6f);
 			}
-	for (int i = 0; i < 5; i++) flat(cars[i][0], .05f, cars[i][1], 1.3f, 2.3f, RGB(75,78,100));
-	flat(g.cx, .055f, g.cz, 1.3f, 2.3f, RGB(75,78,100));
-	/* neve saindo das rodas */
-	if (g.drive && g.moving)
-		for (int i = 0; i < 60; i++) {
-			const float a = fmodf(g.t * 2 + noise(i, 7), 1);
-			box(g.cx + (i & 1 ? 1.1f : -1.1f) + (noise(i, 1) - .5f) * a * 2, .2f + a * (1.5f - a), g.cz - 1.8f - a * 4, .12f, .12f, .12f, RGB(235,240,255));
-		}
-	/* reflexo no gelo (geometria espelhada, achatada) */
-	if (!g.drive && g.x < -12 && g.x > -28 && g.z > 85 && g.z < 120 && !(g.t > 20 && g.t < 30))
-		flat(g.x, .05f, g.z - .9f, .35f, .9f, RGB(75,60,130));
 	for (int i = 0; i < 5; i++) car(cars[i][0], cars[i][1], RGB(80,90,100));
 	car(g.cx, g.cz, RGB(235,110,15));
 	if (!g.drive) {
 		person(g.x, g.z, 1.3f, RGB(90,40,120), RGB(235,235,225));
 		/* susto 1: pegadas */
 		if (g.t > 6) for (int i = 0; i < 12 && i < (g.t - 6) * 2; i++)
-			box((i & 1 ? .3f : -.3f) - 7, 0, 82 + i * 1.2f, .3f, .05f, .5f, RGB(40,45,60));
+			box((i & 1 ? .3f : -.3f) - 7, -.02f, 82 + i * 1.2f, .3f, .05f, .5f, RGB(40,45,60));
 		/* susto 2: farois acendem sozinhos e mostram o vulto */
 		if (g.t > 14 && g.t < 17) {
-			quad((const float[4][3]){ {g.cx-.8f,.05f,g.cz+2},{g.cx+.8f,.05f,g.cz+2},{g.cx+4,.05f,g.cz+16},{g.cx-4,.05f,g.cz+16} }, RGB(240,225,160));
 			person(g.cx, g.cz + 14, 2.6f, RGB(5,5,8), RGB(5,5,8));
 		}
 		/* susto 3: o reflexo no gelo fica parado */
 		if (g.t > 20 && g.t < 30) box(-14, .05f, 96, .7f, .05f, 2, RGB(45,20,70));
 		if (g.t > 30) person(g.mx, g.mz, 2.8f, RGB(8,8,12), RGB(20,20,25));
 	}
+	solid_end = n;
+	/* oclusao sob os carros e sombras longas e suaves */
+	for (int i = 0; i < 5; i++) blob(cars[i][0], .05f, cars[i][1], 2, 3.2f, RGB(10,10,28));
+	blob(g.cx, .055f, g.cz, 2, 3.2f, RGB(10,10,28));
+	if (!g.drive) blob(g.x, .06f, g.z, .8f, .8f, RGB(10,10,28));
+	for (float z = from; z < from + 85; z += 5)
+		for (int s = -1; s <= 1; s += 2) {
+			const float x = road(z) + s * (13 + noise((int)z, s * 3) * 4);
+			if (s < 0 && z > 82 && z < 122) continue;
+			quv((const float[4][3]){ {x-11,.045f,z-4},{x+.8f,.045f,z-1},{x+.8f,.045f,z+1.5f},{x-11,.045f,z-1.5f} }, MAT(RGB(35,40,80), SOFT));
+		}
+	/* neve saindo das rodas */
+	if (g.drive && g.moving)
+		for (int i = 0; i < 160; i++) {
+			const float a = fmodf(g.t * 2 + noise(i, 7), 1), r = .1f + a * .25f;
+			const float x = g.cx + (i & 1 ? 1.1f : -1.1f) + (noise(i, 1) - .5f) * a * 2.5f;
+			const float y = .2f + a * (2 - 1.6f * a) * noise(i, 3), z = g.cz - 1.8f - a * 4.5f;
+			quv((const float[4][3]){ {x-r,y+r,z},{x+r,y+r,z},{x+r,y-r,z},{x-r,y-r,z} }, MAT(RGB(245,240,240), SOFT));
+		}
+	soft_end = n;
+	if (g.drive || !g.broke || (g.t > 14 && g.t < 17)) beam(g.cx, g.cz, 18);
 }
 
 int main(void)
@@ -330,6 +369,67 @@ int main(void)
 		if (!vpos[i] || !vatt[i]) return 1;
 	}
 	if (!NT_SUCCESS(xsdk_text_open()) || !NT_SUCCESS(xsdk_audio_open(XSDK_AUDIO_FRAMES_AHEAD_MAX))) return 1;
+	{ /* ruido em camadas, normais DXN e rugosidade, gerados no inicio */
+		static uint32_t tx[128 * 128];
+		static uint8_t h[128 * 128];
+		static uint16_t dxn[32 * 32 * 8];
+		for (int y = 0; y < 128; y++)
+			for (int x = 0; x < 128; x++) {
+				float v = 0, amp = .5f;
+				for (int cell = 32; cell >= 2; cell /= 2, amp *= .55f) {
+					const int m = 128 / cell, ix = x / cell, iy = y / cell;
+					float fx = (x % cell) / (float)cell, fy = (y % cell) / (float)cell;
+					fx *= fx * (3 - 2 * fx); fy *= fy * (3 - 2 * fy);
+					const float a = noise(ix, iy), b = noise((ix + 1) % m, iy), c = noise(ix, (iy + 1) % m), d = noise((ix + 1) % m, (iy + 1) % m);
+					v += amp * (a + (b - a) * fx + (c - a + (a - b - c + d) * fx) * fy);
+				}
+				h[y * 128 + x] = (uint8_t)(fminf(v, 1) * 255);
+				const uint32_t rough = (uint32_t)(noise(x / 3 + 71, y / 3) * 255);
+				tx[y * 128 + x] = 0xFF000000u | (uint32_t)h[y * 128 + x] << 16 | rough << 8;
+			}
+		for (int by = 0; by < 32; by++)
+			for (int bx = 0; bx < 32; bx++)
+				for (int ch = 0; ch < 2; ch++) {
+					int v[16], lo = 255, hi = 0;
+					for (int i = 0; i < 16; i++) {
+						const int x = bx * 4 + i % 4, y = by * 4 + i / 4;
+						const int d = ch ? h[((y + 1) & 127) * 128 + x] - h[((y - 1) & 127) * 128 + x]
+							: h[y * 128 + ((x + 1) & 127)] - h[y * 128 + ((x - 1) & 127)];
+						v[i] = 128 - d * 4; v[i] = v[i] < 0 ? 0 : v[i] > 255 ? 255 : v[i];
+						if (v[i] < lo) lo = v[i];
+						if (v[i] > hi) hi = v[i];
+					}
+					uint64_t idx = 0;
+					for (int i = 0; i < 16 && hi > lo; i++) {
+						const int t = ((hi - v[i]) * 7 + (hi - lo) / 2) / (hi - lo);
+						idx |= (uint64_t)(t == 0 ? 0 : t == 7 ? 1 : t + 1) << (3 * i);
+					}
+					uint16_t *o = &dxn[((by * 32 + bx) * 2 + ch) * 4];
+					o[0] = (uint16_t)(hi | lo << 8);
+					for (int k = 0; k < 3; k++) o[1 + k] = (uint16_t)(idx >> (16 * k));
+				}
+		if (!NT_SUCCESS(xsdk_texture_create(&noisetex, XSDK_FORMAT_A8R8G8B8, 128, 128, 1, true))
+			|| !NT_SUCCESS(xsdk_texture_create(&normtex, XSDK_FORMAT_DXN, 128, 128, 1, true))
+			|| !NT_SUCCESS(xsdk_texture_create(&refl, XSDK_FORMAT_A8R8G8B8, W, H, 1, true))
+			|| !NT_SUCCESS(xsdk_texture_create(&shot, XSDK_FORMAT_A8R8G8B8, W, H, 1, true))) return 1;
+		xsdk_texture_upload(&noisetex, 0, tx, 512);
+		xsdk_texture_upload(&normtex, 0, dxn, 512);
+		xsdk_gpu_invalidate(noisetex.address, noisetex.size_bytes);
+		xsdk_gpu_invalidate(normtex.address, normtex.size_bytes);
+		const XsdkSampler ws = { .mag_filter = XSDK_FILTER_LINEAR, .min_filter = XSDK_FILTER_LINEAR, .mip_filter = XSDK_FILTER_POINT,
+			.address_u = XSDK_ADDRESS_WRAP, .address_v = XSDK_ADDRESS_WRAP };
+		xsdk_texture_sampler_state(&wrap, &ws);
+		const XsdkDepthStencil ro = { .depth_test = true, .depth_write = false, .depth_compare = XSDK_COMPARE_LESS_EQUAL };
+		xsdk_gpu_depth_stencil_state(&nowrite, &ro);
+		XsdkBlend bl = { XSDK_BLEND_SRC_ALPHA, XSDK_BLEND_ONE_MINUS_SRC_ALPHA, XSDK_BLEND_OP_ADD,
+			XSDK_BLEND_ONE, XSDK_BLEND_ZERO, XSDK_BLEND_OP_ADD, XSDK_WRITE_ALL, false };
+		xsdk_gpu_blend_state(&alpha, &bl);
+		bl.color_source = XSDK_BLEND_ONE; bl.color_dest = XSDK_BLEND_ONE;
+		xsdk_gpu_blend_state(&add, &bl);
+		if (!NT_SUCCESS(xsdk_shader_load(&pvs, post_vert.container, post_vert.container_bytes))
+			|| !NT_SUCCESS(xsdk_shader_load(&pps, post_frag.container, post_frag.container_bytes))
+			|| !NT_SUCCESS(xsdk_shader_set_vertex_layout(&pvs, layout, 3, (const uint32_t[]){ 12, 12 }))) return 1;
+	}
 	reset();
 	const float hz = (float)KeQueryPerformanceFrequency();
 	uint64_t last = __builtin_ppc_get_timebase();
@@ -369,39 +469,70 @@ int main(void)
 		buf ^= 1; n = 0;
 		scene();
 		const int world = n;
-		/* HUD em coordenadas de tela: medo e motor */
+		/* barras de medo e motor */
 		const float fw = -.9f + .6f * g.fear, ew = -.9f + .6f * g.engine;
 		quad((const float[4][3]){ {-.9f,.9f,0},{fw,.9f,0},{fw,.85f,0},{-.9f,.85f,0} }, g.fear > .66f ? RGB(255,210,0) : RGB(220,220,220));
 		quad((const float[4][3]){ {-.9f,.82f,0},{ew,.82f,0},{ew,.79f,0},{-.9f,.79f,0} }, RGB(60,220,90));
+		const int post = n;
+		quv((const float[4][3]){ {-1,1,0},{1,1,0},{1,-1,0},{-1,-1,0} }, 0);
 
-		/* camera atras do jogador; treme com o medo */
-		const float cx = g.x + sinf(g.t * 37) * g.fear * .15f, cy = 7 + cosf(g.t * 29) * g.fear * .15f, cz = g.z - 11;
-		const float si = .454f, co = .891f, f = 1.6f, sx = f * H / W, q = 200 / (200 - .5f);
+		const float cx = g.x + sinf(g.t * 37) * g.fear * .15f, cy = 5 + cosf(g.t * 29) * g.fear * .15f, cz = g.z - 11;
+		const float si = .27f, co = .963f, f = 1.6f, sx = f * H / W, q = 200 / (200 - .5f);
 		const float w3 = si * cy - co * cz;
 		const float m[16] = { sx,0,0,0,  0,f*co,-q*si,-si,  0,f*si,q*co,co,  -sx*cx,-f*(co*cy+si*cz),q*w3-q*.5f,w3 };
+		float mm[16];
+		memcpy(mm, m, sizeof mm);
+		for (int k = 4; k < 8; k++) mm[k] = -mm[k]; /* mundo espelhado */
 		static const float id[16] = { 1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1 };
+		const int lake = g.z > 65 && g.z < 130;
+		float k[8] = { cx, cy, cz, g.t, 0,0,0,0 };
 
 		xsdk_gpu_invalidate(xsdk_gpu_address(vpos[buf]), n * 12);
 		xsdk_gpu_invalidate(xsdk_gpu_address(vatt[buf]), n * 12);
 		uint32_t address;
 		if (!NT_SUCCESS(xsdk_present_begin(&address, 5000))) break;
-		xsdk_gpu_set_target(W, H);
-		xsdk_gpu_set_depth_stencil(&depth);
-		xsdk_gpu_set_shaders(&vs, &ps);
-		xsdk_built_shader_set_literals(&world_vert);
-		xsdk_built_shader_set_literals(&world_frag);
-		xsdk_gpu_set_texture(WORLD_FRAG_SAMPLER_0_0, &white, &sampler);
-		xsdk_gpu_set_vertices(0, xsdk_gpu_address(vpos[buf]), n * 12);
-		xsdk_gpu_set_vertices(1, xsdk_gpu_address(vatt[buf]), n * 12);
-		xsdk_gpu_set_vertex_constants(WORLD_VERT_PUSH, m, WORLD_VERT_PUSH_REGISTERS);
-		xsdk_gpu_draw(XSDK_PRIMITIVE_TRIANGLE_LIST, world);
-		xsdk_gpu_set_vertex_constants(WORLD_VERT_PUSH, id, WORLD_VERT_PUSH_REGISTERS);
-		xsdk_gpu_set_vertices(0, xsdk_gpu_address(vpos[buf]) + world * 12, (n - world) * 12);
-		xsdk_gpu_set_vertices(1, xsdk_gpu_address(vatt[buf]) + world * 12, (n - world) * 12);
-		if (state == PLAY) xsdk_gpu_draw(XSDK_PRIMITIVE_TRIANGLE_LIST, n - world);
+#define BIND(v_, p_, vh, ph) do { xsdk_gpu_set_target(W, H); xsdk_gpu_set_depth_stencil(&depth); \
+		xsdk_gpu_set_shaders(&v_, &p_); xsdk_built_shader_set_literals(&vh); xsdk_built_shader_set_literals(&ph); \
+		xsdk_gpu_set_vertices(0, xsdk_gpu_address(vpos[buf]), n * 12); \
+		xsdk_gpu_set_vertices(1, xsdk_gpu_address(vatt[buf]), n * 12); } while (0)
+#define RANGE(a_, b_) do { xsdk_gpu_set_vertices(0, xsdk_gpu_address(vpos[buf]) + (a_) * 12, ((b_) - (a_)) * 12); \
+		xsdk_gpu_set_vertices(1, xsdk_gpu_address(vatt[buf]) + (a_) * 12, ((b_) - (a_)) * 12); \
+		if ((b_) > (a_)) xsdk_gpu_draw(XSDK_PRIMITIVE_TRIANGLE_LIST, (b_) - (a_)); } while (0)
+#define MVP(x_) xsdk_gpu_set_vertex_constants(WORLD_VERT_PUSH, x_, WORLD_VERT_PUSH_REGISTERS)
+#define FRAG() do { xsdk_gpu_set_pixel_constants(WORLD_FRAG_PUSH, k, WORLD_FRAG_PUSH_REGISTERS); \
+		xsdk_gpu_set_texture(WORLD_FRAG_SAMPLER_0_0, &noisetex, &wrap); \
+		xsdk_gpu_set_texture(WORLD_FRAG_SAMPLER_0_1, &normtex, &wrap); \
+		xsdk_gpu_set_texture(WORLD_FRAG_SAMPLER_0_2, lake ? &refl : &white, &sampler); } while (0)
+		if (lake) { /* passe 1: reflexo planar */
+			BIND(vs, ps, world_vert, world_frag);
+			xsdk_gpu_set_pixel_constants(WORLD_FRAG_PUSH, k, WORLD_FRAG_PUSH_REGISTERS);
+			xsdk_gpu_set_texture(WORLD_FRAG_SAMPLER_0_0, &noisetex, &wrap);
+			MVP(id); RANGE(0, 6);
+			MVP(mm); RANGE(ground_end, solid_end);
+			xsdk_gpu_resolve(refl.address, W, H, 0xFF000000);
+		}
+		/* passe 2: cena */
+		BIND(vs, ps, world_vert, world_frag);
+		k[4] = lake;
+		FRAG();
+		MVP(id); RANGE(0, 6);
+		MVP(m); RANGE(6, solid_end);
+		xsdk_gpu_set_depth_stencil(&nowrite);
+		xsdk_gpu_set_blend(&alpha); RANGE(solid_end, soft_end);
+		xsdk_gpu_set_blend(&add); RANGE(soft_end, world);
+		xsdk_gpu_resolve(shot.address, W, H, 0xFF000000);
+		/* passe 3: desfoque, cor de cinema, HUD e textos */
+		BIND(pvs, pps, post_vert, post_frag);
+		const float blur[4] = { g.drive && g.moving && state == PLAY ? .045f : 0, g.dead, g.won, g.fear };
+		xsdk_gpu_set_pixel_constants(POST_FRAG_PUSH, blur, POST_FRAG_PUSH_REGISTERS);
+		xsdk_gpu_set_texture(POST_FRAG_SAMPLER_0_0, &shot, &sampler);
+		RANGE(post, n);
+		if (state == PLAY) {
+			BIND(vs, ps, world_vert, world_frag);
+			FRAG(); MVP(id); RANGE(world, post);
+		}
 		hud(fps);
-		/* cor de limpeza do proximo quadro: entardecer, derrota ou vitoria */
-		xsdk_gpu_resolve(address, W, H, g.dead ? 0xFF500000 : g.won ? 0xFFF0B060 : 0xFF3A2A40);
+		xsdk_gpu_resolve(address, W, H, 0xFF000000);
 		xsdk_present_end();
 	}
 	xsdk_audio_close();

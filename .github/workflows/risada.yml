@@ -32,7 +32,7 @@ jobs:
           make -C "$X" -j4 TOOLCHAIN="$TC/bin/powerpc-xsdk-elf-" build/libxsdk.a
           make -C "$X" -j4 TOOLCHAIN="$TC/bin/powerpc-xsdk-elf-" build/host/libxsc.so
           cmake -S ports/ultima_risada -B build -DCMAKE_TOOLCHAIN_FILE="$X/cmake/xsdk.cmake" -DXSDK_TOOLCHAIN="$TC"
-          cmake --build build
+          cmake --build build > build.log 2>&1 || { grep -iE -A2 'error' build.log | head -9 | sed 's/^/::error::/'; exit 1; }
       - uses: actions/upload-artifact@v4
         with:
           name: UltimaRisada
