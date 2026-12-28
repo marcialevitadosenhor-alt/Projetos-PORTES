@@ -115,3 +115,11 @@ Copie o mod Psych Engine para `GabsHorror360\mods\NomeDoMod\` de forma que exist
 - opcional: `mods\NomeDoMod\data\musica\fundo.png`
 Aparece no menu como "MOD musica". Personagens, eventos, scripts Lua e notas especiais (fora Hurt) de mods soltos NAO sao executados.
 Fase de Natal e personagens da Chara: tools/extra_scenes.py. Fotos recortadas em assets/png.
+
+## 28/12/2026 - mods Garcello, Spooky Mix e FNF But Eos (ler primeiro)
+- Vs Fanon Chara saiu do build e do menu. 46 faixas novas no topo (`tools/import_vslice.py`, partes em `mods/_inbox`).
+- Mecanicas: velocidade de rolagem por chart, troca de personagem e dreno de vida (Eos), tremor, letras.
+- Pendente: scripts .hxc, camera/zoom/fade, cutscenes e dialogos, notas/animacoes especiais (Cheer, mom, ugh), stages animados.
+- BF, GF, Nene, Pico, Tankman do jogo base nao vem nos mods: usam os personagens do Gabs.
+- FNF But Eos: ZIP recebido com trecho zerado. Faltam Playtime e Roses; Nerves usa o audio do Garcello.
+- Nao testado no console.

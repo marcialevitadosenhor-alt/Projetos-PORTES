@@ -4,6 +4,7 @@
 #include <dirent.h>
 #include "adpcm.h"
 #include "game.h"
+#include "modfx.h"
 #include "psych.h"
 #include "world.h"
 #include "qt_draw.h"
@@ -441,6 +442,10 @@ static const char *play(const Song *s)
 		else if (s->psych) snprintf(prefix, sizeof prefix, "%sdata\\%s\\fase", song_dir, s->folder);
 		else snprintf(prefix, sizeof prefix, "%s%s", song_dir, s->audio);
 		stagefx_load(prefix, DATA_DIR);
+		if (!s->psych) {
+			const float speed = modfx_load(prefix, &scene);
+			if (speed > 0) note_px = 0.45f * speed;
+		}
 	}
 	WorldRuntime world = { 0 };
 	int world_loaded = 0;
@@ -575,6 +580,13 @@ static const char *play(const Song *s)
 			} else {
 			last = now; /* nao acumula hold enquanto o audio esta pausado */
 		}
+		if (!paused) {
+			// cursor do oponente conta as notas passadas dos dois lados: separa as dele
+			static int seen, opp;
+			if (frames == 1) seen = opp = 0;
+			while (seen < p.opponent_cursor) opp += !n[seen++].player;
+			modfx_update(now, opp, &p.health);
+		}
 		if (world_loaded && !paused) {
 			/* Analógicos e gatilhos controlam a câmera; botões ficam fora para não roubar notas. */
 			camera_input.gamepad.buttons = 0;
@@ -584,6 +596,7 @@ static const char *play(const Song *s)
 			draw_play_overlay(canvas, &assets, n, count, &p, now, held, !paused && now < rating_until ? rating : "", &scene, cfg.player_only);
 		else
 			draw_play(canvas, &assets, n, count, &p, now, held, !paused && now < rating_until ? rating : "", &scene, cfg.player_only);
+		if (!paused && !world_loaded) modfx_shake(canvas, now);
 		if (qt_on) {
 			if (!paused) qt_update(&qt, &p, now);
 			qt_draw(canvas, &assets, &qt, &qt_art, now);
@@ -623,6 +636,7 @@ close_file:
 	song.f = 0;
 	psych_audio_close();
 	stagefx_free();
+	modfx_free();
 	free(n);
 	if (finished) {
 		const int i = library_original_index(s), record = !training && finished == 2 && p.score > records[i];

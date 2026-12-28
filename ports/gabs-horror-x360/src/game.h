@@ -11,7 +11,7 @@
 typedef struct { int w, h; uint32_t *px; } Image;
 #define MAX_SONGS 128
 typedef struct { char name[48], audio[48], chart[48], world_file[16]; int scene; char dir[128]; int psych; char folder[48]; } Song;
-typedef struct { int x, y; Image im; } Frame;
+typedef struct { int x, y; Image im; int half; } Frame; // half: desenhado em dobro
 typedef struct { int n, fps; Frame *f; } Anim;
 typedef struct { Image bg; Anim anim[3][5]; int lane[3], start[3], until[3]; } Scene; // gf, oponente, jogador
 typedef struct { char name[48], file[16]; } World;
@@ -294,6 +294,18 @@ static void sprite(uint32_t *c, const Image *im, int sx, int sy, int w, int h, i
 	}
 }
 static int stage_beat_ms; // fases com .fx: animacao parada no tempo da musica
+/* Quadro em meia resolucao (personagens de troca dos mods): dobra linha a linha. */
+static void sprite_double(uint32_t *c, const Image *im, int x, int y)
+{
+	uint32_t row[W];
+	const Image line = { im->w * 2, 1, row };
+	if (im->w * 2 > W) return;
+	for (int j = 0; j < im->h; j++) {
+		for (int i = 0; i < im->w; i++) row[2 * i] = row[2 * i + 1] = im->px[(size_t)j * im->w + i];
+		sprite(c, &line, 0, 0, line.w, 1, x, y + 2 * j, 0xFFFFFFFF);
+		sprite(c, &line, 0, 0, line.w, 1, x, y + 2 * j + 1, 0xFFFFFFFF);
+	}
+}
 static void draw_chars(uint32_t *out, const Scene *s, int now)
 {
 	for (int c = 0; c < 3; c++) {
@@ -306,7 +318,8 @@ static void draw_chars(uint32_t *out, const Scene *s, int now)
 			i = now % cycle * a->n / cycle;
 		}
 		i = i < 0 ? 0 : singing ? (i < a->n ? i : a->n - 1) : i % a->n;
-		sprite(out, &a->f[i].im, 0, 0, a->f[i].im.w, a->f[i].im.h, a->f[i].x, a->f[i].y, 0xFFFFFFFF);
+		if (a->f[i].half) sprite_double(out, &a->f[i].im, a->f[i].x, a->f[i].y);
+		else sprite(out, &a->f[i].im, 0, 0, a->f[i].im.w, a->f[i].im.h, a->f[i].x, a->f[i].y, 0xFFFFFFFF);
 	}
 }
 static void center(uint32_t *c, const Image *im, int cx, int cy, uint32_t tint)
@@ -725,7 +738,7 @@ static void draw_play_layer(uint32_t *c, const Assets *a, const Note *n, int cou
 	if (with_background) stagefx_weather(c, now, fx_opt);
 	if (scene) draw_chars(c, scene, now);
 	// com legenda, as setas do Coringa nao sao desenhadas: o espaco embaixo dele fica livre
-	const int subtitled = stagefx.nsubs > 0;
+	const int subtitled = stagefx.on && stagefx.nsubs > 0; // letras dos mods nao escondem setas
 	if (subtitled) player_only = 0;
 	if (p->misses > fx_misses) fx_miss_at = now;
 	fx_misses = p->misses;
