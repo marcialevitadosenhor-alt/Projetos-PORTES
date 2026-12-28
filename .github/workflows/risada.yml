@@ -1,0 +1,46 @@
+name: risada
+on:
+  push:
+    paths: ['ports/ultima_risada/**', '.github/workflows/risada.yml']
+  workflow_dispatch:
+jobs:
+  xex:
+    permissions:
+      contents: write
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          sparse-checkout: |
+            ports/ultima_risada
+            ports/gabs-horror-x360/tools
+      - uses: actions/cache@v4
+        id: tc
+        with:
+          path: ~/xsdk-gcc
+          key: xsdk-gcc-14.2-9e6de98
+      - run: |
+          git clone https://github.com/xenosworks/xsdk ../xsdk
+          git -C ../xsdk checkout -q 9e6de98
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq cmake ninja-build glslang-tools python3-pil
+      - if: steps.tc.outputs.cache-hit != 'true'
+        run: sh ports/gabs-horror-x360/tools/toolchain.sh "$PWD/../xsdk"
+      - run: |
+          X="$PWD/../xsdk"; TC="$HOME/xsdk-gcc"
+          make -C "$X" -j4 TOOLCHAIN="$TC/bin/powerpc-xsdk-elf-" build/libxsdk.a
+          make -C "$X" -j4 TOOLCHAIN="$TC/bin/powerpc-xsdk-elf-" build/host/libxsc.so
+          cmake -S ports/ultima_risada -B build -DCMAKE_TOOLCHAIN_FILE="$X/cmake/xsdk.cmake" -DXSDK_TOOLCHAIN="$TC"
+          cmake --build build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: UltimaRisada
+          path: build/risada.xex
+      - name: Publicar release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "$(head -c 4 build/risada.xex)" = XEX2
+          gh release create "risada-$GITHUB_RUN_NUMBER" build/risada.xex --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
+            --title "A Ultima Risada (teste $GITHUB_RUN_NUMBER)" --notes "Nao testado no console."

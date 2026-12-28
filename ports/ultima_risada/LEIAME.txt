@@ -1,0 +1,9 @@
+A ÚLTIMA RISADA — não testada no console.
+
+COMO OBTER O risada.xex (no repositório Projetos-PORTES):
+1. Coloque esta pasta em ports/ultima_risada.
+2. Mova .github/workflows/risada.yml para a pasta .github/workflows da RAIZ do repositório.
+3. Faça commit e push. Na aba Actions, abra "risada" e baixe o artefato UltimaRisada.
+
+Controles: analógico esquerdo anda/dirige; segure A ao lado do carro vermelho para religar;
+fique parado encostado num carro cinza para se esconder; START reinicia; BACK sai.

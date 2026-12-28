@@ -1,0 +1,6 @@
+cmake_minimum_required(VERSION 3.25)
+project(risada C)
+add_executable(risada src/main.c)
+set_target_properties(risada PROPERTIES C_STANDARD 17 C_EXTENSIONS ON)
+xsdk_add_shaders(risada src/world.vert src/world.frag)
+xsdk_add_xex(risada)
