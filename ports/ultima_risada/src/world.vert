@@ -9,6 +9,7 @@ layout(location = 3) out vec4 v_clip;
 layout(push_constant) uniform Push { mat4 mvp; } pc;
 void main()
 {
-	gl_Position = pc.mvp * vec4(a_position, 1.0);
-	v_uv = a_uv; v_color = a_color; v_w = a_position; v_clip = gl_Position;
+	vec4 p = pc.mvp * vec4(a_position, 1.0);
+	gl_Position = p;
+	v_uv = a_uv; v_color = a_color; v_w = a_position; v_clip = p;
 }

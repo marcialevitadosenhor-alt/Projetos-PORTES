@@ -262,10 +262,6 @@ static void update(float ax, float ay, unsigned b, float dt)
 	if (g.engine >= 1) { g.drive = 1; g.x = g.cx; g.z = g.cz; }
 }
 
-static void flat(float x, float y, float z, float w, float d, uint32_t c)
-{
-	quad((const float[4][3]){ {x-w,y,z-d},{x+w,y,z-d},{x+w,y,z+d},{x-w,y,z+d} }, c);
-}
 static float noise(int x, int z)
 {
 	unsigned h = (unsigned)x * 374761393u + (unsigned)z * 668265263u;
