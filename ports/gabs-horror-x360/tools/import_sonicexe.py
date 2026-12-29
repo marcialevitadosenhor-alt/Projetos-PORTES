@@ -1,12 +1,23 @@
 #!/usr/bin/env python3
 """Importa o mod Vs Sonic.EXE (charts embutidos no .exe, audio em contents/*/songs).
 uso: import_sonicexe.py <data> <unofficial-windows-hotfix4b.zip>"""
-import json, pathlib, re, sys, tempfile, zipfile
+import json, pathlib, re, struct, subprocess, sys, tempfile, zipfile
 from concurrent.futures import ThreadPoolExecutor
 from import_vslice import write_chart, write_audio
 
 STORY = ["tooslow", "youcantrun", "tripletrouble", "finalescape", "yourself"]
 KINDS = {"phantom note": "hurt", "no animation": "noanim"}
+# (musica, sufixo, video em contents/): sem sufixo toca antes da fase; "-fim" toca ao vencer
+CUTS = [("too-slow", "", "STORY MODE/videos/tooslow.mp4"),
+        ("you-cant-run", "", "STORY MODE/videos/YRC.mp4"),
+        ("triple-trouble", "", "STORY MODE/videos/tripletrouble.mp4"),
+        ("personel", "", "COLDSTEEL/videos/intro.mp4"),
+        ("mania", "", "CRAZY TAILS/videos/Who is he.mp4"),
+        ("hijacked-transmission", "", "RERUN/videos/cnintro.mp4"),
+        ("digitalized", "", "SONICJAM/videos/introdigitalized.mp4"),
+        ("soulless", "", "TAILS DOLL/videos/soulless.mp4"),
+        ("fakebaby", "", "NMI/videos/fakebaby.mp4"),
+        ("fakebaby", "-fim", "NMI/videos/fakebabyfinal.mp4")]
 
 
 def norm(text):
@@ -40,6 +51,33 @@ def charts(exe):
     return out
 
 
+def cutscene(video, data, name):
+    """Converte para o formato do jogo: <name>.mjv (quadros JPEG) e <name>.wav."""
+    ff = ["ffmpeg", "-loglevel", "error", "-y", "-i", str(video)]
+    with tempfile.TemporaryDirectory() as tmp:
+        subprocess.run(ff + ["-vf", "fps=20,scale=640:360:force_original_aspect_ratio=decrease,pad=640:360:-1:-1",
+                             "-pix_fmt", "yuvj420p", "-q:v", "6", f"{tmp}/%05d.jpg"], check=True)
+        frames = sorted(pathlib.Path(tmp).glob("*.jpg"))
+        with open(data / f"{name}.mjv", "wb") as f:
+            f.write(b"MJV1" + struct.pack(">4I", 640, 360, 20, len(frames)))
+            for p in frames:
+                b = p.read_bytes()
+                f.write(struct.pack(">I", len(b)) + b)
+    # video mudo: fica sem .wav e o jogo toca so a imagem
+    probe = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "a", "-show_entries", "stream=index",
+                            "-of", "csv=p=0", str(video)], capture_output=True, text=True, check=True)
+    if probe.stdout.strip():
+        subprocess.run(ff + ["-vn", "-ar", "48000", "-ac", "2", "-c:a", "adpcm_ima_wav", str(data / f"{name}.wav")], check=True)
+
+
+def cutscenes(z, data):
+    with tempfile.TemporaryDirectory() as tmp:
+        for folder, suffix, video in CUTS:
+            key = f"fnf-exe-{folder}"[:30]
+            cutscene(z.extract(f"contents/{video}", tmp), data, f"cut-{key}{suffix}")
+    print(f"Sonic.EXE: {len(CUTS)} cutscenes convertidas")
+
+
 def main():
     data = pathlib.Path(sys.argv[1])
     data.mkdir(parents=True, exist_ok=True)
@@ -64,6 +102,7 @@ def main():
     order = sorted(songs, key=lambda f: (STORY.index(norm(f)) if norm(f) in STORY else len(STORY), f))
     with ThreadPoolExecutor(4) as pool:
         lines = list(pool.map(one, order))
+    cutscenes(z, data)
     menu = data / "songs.txt"
     old = menu.read_text(encoding="utf-8") if menu.is_file() else ""
     menu.write_text("".join(lines) + old, encoding="utf-8")
