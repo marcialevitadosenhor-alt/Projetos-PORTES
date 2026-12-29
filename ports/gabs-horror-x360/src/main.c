@@ -6,6 +6,7 @@
 #include "par.h"
 #define PAR_ROWS(fn, arg) par_rows(fn, arg)
 #include "game.h"
+#include "progress.h"
 #include "modfx.h"
 #include "psych.h"
 #include "intro.h"
@@ -400,6 +401,16 @@ static void save_records(void)
 		if (records[i]) fprintf(f, "%s|%d\n", all_songs[i].name, records[i]);
 	fclose(f);
 }
+
+static int completed_base_phases(void)
+{
+    return progress_completed_base(all_songs, records, all_song_count, DATA_DIR);
+}
+static int is_itishe_mod(const Song *song)
+{
+    return song && strstr(song->dir, "\\mods\\trans\\active\\itishe\\") != 0;
+}
+static char unlock_message[64];
 
 static const char RESTART[] = "";
 static int song_won; // libera a cutscene final
