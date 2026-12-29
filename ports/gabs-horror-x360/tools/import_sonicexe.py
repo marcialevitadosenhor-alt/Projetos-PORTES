@@ -4,6 +4,7 @@ uso: import_sonicexe.py <data> <unofficial-windows-hotfix4b.zip>"""
 import json, pathlib, re, struct, subprocess, sys, tempfile, zipfile
 from concurrent.futures import ThreadPoolExecutor
 from import_vslice import write_chart, write_audio
+import sonicexe_stages
 
 STORY = ["tooslow", "youcantrun", "tripletrouble", "finalescape", "yourself"]
 KINDS = {"phantom note": "hurt", "no animation": "noanim"}
@@ -114,6 +115,25 @@ def scare_events(exe):
     return {k: sorted(v, key=lambda e: (e[0], e[2] or "")) for k, v in out.items()}
 
 
+def zoom_events(exe):
+    """{musica: [ms]} dos eventos de zoom de camera dos charts."""
+    out = {}
+    for m in re.finditer(rb"[\t\n\r\x20-\xff]{60,}", exe):
+        s = m.group()
+        if b"Add Camera Zoom" not in s:
+            continue
+        try:
+            o = json.JSONDecoder(strict=False).raw_decode(s[s.find(b"{"):].decode("utf-8", "replace"))[0]
+            song = o["song"] if isinstance(o.get("song"), dict) else o
+            times = {int(float(e[0])) for e in song.get("events") or []
+                     if isinstance(e, list) and len(e) == 2 and any(x[0] == "Add Camera Zoom" for x in e[1])}
+        except (ValueError, TypeError, AttributeError, IndexError):
+            continue
+        if times and song.get("song"):
+            out.setdefault(norm(str(song["song"])), set()).update(times)
+    return {k: sorted(t for t in v if t >= 0) for k, v in out.items()}
+
+
 def add_scares(z, data, key, events, tmp):
     """Grava <key>.jmp e .j0.. e mistura o som do susto no audio (sem custo durante o jogo)."""
     from PIL import Image
@@ -153,6 +173,7 @@ def main():
     exe = z.read("Vs Sonic.exe")
     found = charts(exe)
     scares = scare_events(exe)
+    zooms = zoom_events(exe)
     songs = {}
     for i in z.infolist():
         p = i.filename.split("/")
@@ -169,9 +190,12 @@ def main():
             write_audio([zz.extract(i, tmp) for i in files], data / f"{key}.wav")
             if norm(folder) in scares:
                 add_scares(zz, data, key, scares[norm(folder)], tmp)
-        return f"{title}|{key}|-1|{key}\n"
+        if zooms.get(norm(folder)):
+            (data / f"{key}.zm").write_text("".join(f"{t}\n" for t in zooms[norm(folder)]))
+        return f"{title}|{key}|{scenes.get(folder, -1)}|{key}\n"
 
     order = sorted(songs, key=lambda f: (STORY.index(norm(f)) if norm(f) in STORY else len(STORY), f))
+    scenes = sonicexe_stages.build(z, data, songs)
     with ThreadPoolExecutor(4) as pool:
         lines = list(pool.map(one, order))
     cutscenes(z, data)

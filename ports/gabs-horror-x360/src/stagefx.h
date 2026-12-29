@@ -18,6 +18,7 @@ static struct {
 	int nscares;
 	Scare scares[SCARE_MAX];
 	Image scare[4]; // carregadas antes da musica: nada de disco durante as notas
+	int nzooms, zooms[1024];
 } stagefx;
 
 static void stagefx_free(void)
@@ -95,11 +96,33 @@ static void stagefx_scare(uint32_t *c, int now)
 		}
 	}
 }
+static void zoom_load(const char *prefix)
+{
+	char path[256];
+	int t;
+	snprintf(path, sizeof path, "%s.zm", prefix);
+	FILE *f = fopen(path, "rb");
+	if (!f) return;
+	while (stagefx.nzooms < 1024 && fscanf(f, "%d", &t) == 1) stagefx.zooms[stagefx.nzooms++] = t;
+	fclose(f);
+}
+/* Quantos pixels cortar de cada lado agora: pancada de zoom que volta em 300 ms. */
+static int stagefx_zoom(int now)
+{
+	int lo = 0, hi = stagefx.nzooms;
+	while (lo < hi) {
+		const int mid = (lo + hi) / 2;
+		if (stagefx.zooms[mid] <= now) lo = mid + 1; else hi = mid;
+	}
+	if (!lo || now - stagefx.zooms[lo - 1] >= 300) return 0;
+	return (300 - (now - stagefx.zooms[lo - 1])) * 40 / 300;
+}
 static void stagefx_load(const char *prefix, const char *font_dir)
 {
 	char path[256];
 	stagefx_free();
 	scare_load(prefix);
+	zoom_load(prefix);
 	snprintf(path, sizeof path, "%s.fx", prefix);
 	FILE *f = fopen(path, "rb");
 	if (f) {

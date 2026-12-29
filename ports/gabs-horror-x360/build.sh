@@ -53,12 +53,12 @@ rm -rf build/omni build/omni.zip
 # Indie Cross - Crossed Out (notas geradas) e cutscenes
 python3 tools/import_ic.py out/GabsHorror360/data
 cp assets/cut/* out/GabsHorror360/data/
-python3 tools/make_thumbs.py out/GabsHorror360/data
 # Vs Sonic.EXE (opcional): charts extraidos do .exe, palco padrao
 if [ -n "$SONICEXE_ZIP" ]; then
     python3 tools/import_sonicexe.py out/GabsHorror360/data "$SONICEXE_ZIP"
     for chart in out/GabsHorror360/data/fnf-exe-*.chr; do build/host_test "$chart"; done
 fi
+python3 tools/make_thumbs.py out/GabsHorror360/data
 for chart in out/GabsHorror360/data/gar-*.chr out/GabsHorror360/data/sp-*.chr out/GabsHorror360/data/eos-*.chr out/GabsHorror360/data/omni-*.chr out/GabsHorror360/data/ic-*.chr; do
     # 1 = notas densas demais para o robo (chart valido); outro codigo = arquivo invalido
     build/host_test "$chart" || [ $? -eq 1 ]

@@ -410,6 +410,18 @@ static void save_records(void)
 
 static const char RESTART[] = "";
 static int song_won; // libera a cutscene final
+/* Indice na lista atual da fase seguinte da historia, ou -1. Sair ou perder encerra a sequencia. */
+static int story_next(const char *audio)
+{
+	static const char *const story[] = { "fnf-exe-too-slow", "fnf-exe-you-cant-run", "fnf-exe-triple-trouble",
+		"fnf-exe-final-escape", "fnf-exe-yourself" };
+	for (int i = 0; i < 4; i++) {
+		if (strcmp(audio, story[i])) continue;
+		for (int k = 0; k < assets.count; k++)
+			if (!strcmp(assets.songs[k].audio, story[i + 1])) return k;
+	}
+	return -1;
+}
 
 static void play_video(const char *dir, const char *name);
 static const char *play(const Song *s)
@@ -908,10 +920,20 @@ title_menu:
 				const Song *chosen = &assets.songs[sel[mode]];
 				song_won = 0;
 				do message = play(chosen); while (message == RESTART);
-				if (song_won) { // final da musica: data\\cut-<audio>-fim.mjv
+				for (;;) {
+					if (!song_won) break;
 					char cut[64];
 					snprintf(cut, sizeof cut, "cut-%s-fim", chosen->audio);
+					play_video(DATA_DIR, cut); // final da musica
+					// modo historia do Sonic.EXE: vencendo, segue para a proxima fase
+					const int next = story_next(chosen->audio);
+					if (next < 0) break;
+					sel[mode] = next;
+					chosen = &assets.songs[next];
+					snprintf(cut, sizeof cut, "cut-%s", chosen->audio);
 					play_video(DATA_DIR, cut);
+					song_won = 0;
+					do message = play(chosen); while (message == RESTART);
 				}
 			}
 			old = pad();

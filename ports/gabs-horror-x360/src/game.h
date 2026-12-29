@@ -741,8 +741,21 @@ static void background_rows(int y0, int y1, void *arg)
 		for (int x = 0; x < n; x++) d[shift > 0 ? x : W - 1 - x] = s[shift > 0 ? 0 : W - 1];
 	}
 }
+static void zoom_rows(int y0, int y1, void *arg)
+{
+	const BgJob *job = arg;
+	const int cut = job->shift, cy = cut * H / W;
+	const unsigned step = ((unsigned)(W - 2 * cut) << 16) / W;
+	for (int y = y0; y < y1; y++) {
+		uint32_t *d = job->c + y * W;
+		const uint32_t *s = job->bg + (cy + y * (H - 2 * cy) / H) * W + cut;
+		for (unsigned x = 0, u = 0; x < W; x++, u += step) d[x] = s[u >> 16];
+	}
+}
 static void draw_background(uint32_t *c, const uint32_t *bg, int now)
 {
+	BgJob zoom = { c, bg, fx_opt < 2 ? stagefx_zoom(now) : 0 };
+	if (zoom.shift > 0) { PAR_ROWS(zoom_rows, &zoom); return; }
 	// balanco lento da camera (desligado na otimizacao maxima)
 	int k = now / 12 % 1024;
 	BgJob job = { c, bg, fx_opt < 3 && !stagefx.on ? (k < 512 ? k : 1023 - k) / 32 - 8 : 0 };
