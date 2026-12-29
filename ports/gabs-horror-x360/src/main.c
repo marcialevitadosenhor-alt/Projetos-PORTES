@@ -8,6 +8,7 @@
 #include "game.h"
 #include "modfx.h"
 #include "psych.h"
+#include "engines.h"
 #include "intro.h"
 #include "world.h"
 #include "qt_draw.h"
@@ -416,10 +417,12 @@ static const char *play(const Song *s)
 	if (s->psych) { // mod solto na pasta: le o JSON e o OGG originais
 		char json[256];
 		if (s->psych == 2) snprintf(json, sizeof json, "%s%s.json", song_dir, s->chart);
+		else if (s->psych == 3) snprintf(json, sizeof json, "%sdata\\songs\\%s\\%s.json", song_dir, s->folder, s->chart);
+		else if (s->psych == 4) snprintf(json, sizeof json, "%ssongs\\%s\\charts\\%s.json", song_dir, s->folder, s->chart);
 		else snprintf(json, sizeof json, "%sdata\\%s\\%s.json", song_dir, s->folder, s->chart);
-		n = psych_chart(json, &count);
+		n = s->psych >= 3 ? eng_chart(json, s->psych, &count) : psych_chart(json, &count);
 		if (psych_speed > 0.3 && psych_speed < 8) note_px = (float)(0.45 * psych_speed);
-		if (!n || !psych_audio_open(song_dir, s->psych == 2 ? 0 : s->audio)) {
+		if (!n || !(s->psych >= 3 ? eng_audio_open(song_dir, s->audio, s->psych) : psych_audio_open(song_dir, s->psych == 2 ? 0 : s->audio))) {
 			xsdk_log_write("mod: falhou %s (%s)", json, n ? "Inst.ogg" : psych_why);
 			free(n);
 			return "Falha ao carregar o mod";
@@ -791,6 +794,7 @@ int main(void)
 	}
 	load_folder_mods();
 	psych_scan("game:\\mods", assets.songs, &assets.count, MAX_SONGS); // mods soltos (Psych Engine)
+	eng_scan("game:\\mods", assets.songs, &assets.count, MAX_SONGS); // V-Slice e Codename
 	xsdk_log_write("recursos ok: %d musicas (incluindo mods), %d cenas 3D", assets.count, assets.nworlds);
 	uint32_t width = 0, height = 0;
 	NTSTATUS status = xsdk_gpu_open();

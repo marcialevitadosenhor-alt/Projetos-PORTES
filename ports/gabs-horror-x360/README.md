@@ -145,3 +145,11 @@ Fase de Natal e personagens da Chara: tools/extra_scenes.py. Fotos recortadas em
 - Chegaram todas as partes, mas o .zip tem ~38 MB zerados dentro do .exe: os charts originais se perderam. `tools/import_ic.py` GERA as notas pelas vozes (faixas marcadas "(auto)"). Com um download integro, portar os charts reais.
 - Audio, cenario (finale BG2), Cuphead e BF originais; a combinacao cenario/personagens por musica e escolha nossa.
 - Cutscenes em `assets/cut/` (`cut-<audio>` antes, `cut-<audio>-fim` ao vencer); a ordem foi presumida. Nao testado no console.
+
+## Mods por pasta: mais formatos (29/12/2026)
+Copiar a pasta para `mods\` e abrir o jogo. Aceitos:
+- Psych/Kade: `data\<musica>\*.json` + `songs\<musica>\Inst.ogg`
+- V-Slice: `data\songs\<id>\<id>-chart.json` + `songs\<id>\Inst.ogg`
+- Codename: `songs\<id>\charts\hard.json` + `songs\<id>\song\Inst.ogg`
+- Pasta repetida (`mods\X\Y\...`) tambem vale. Zip precisa ser extraido antes. Mods compilados em .exe nao funcionam.
+- So musica e notas (e `fundo.png` opcional). Personagens, cenarios, scripts e cutscenes desses mods nao sao lidos. Limite total: 128 musicas.
