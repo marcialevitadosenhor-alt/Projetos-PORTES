@@ -156,6 +156,7 @@ static XsdkTexture frame;
 #define CONFIG "hdd:\\gabs_horror_config.txt"
 #define LIBRARY_FILE "hdd:\\gabs_horror_biblioteca.txt"
 static Song all_songs[MAX_SONGS];
+static int records[MAX_SONGS];
 static LibraryEntry library_entries[MAX_SONGS];
 static int all_song_count, library_selected;
 static int library_original_index(const Song *song) { for (int i = 0; i < all_song_count; ++i) if (!strcmp(all_songs[i].name, song->name)) return i; return 0; }
@@ -394,7 +395,6 @@ static void refresh_menu_preview(int mode, int selected)
 }
 
 static int training;
-static int records[MAX_SONGS];
 #define RECORDS "hdd:\\gabs_horror_recordes.txt"
 static void load_records(void)
 {
