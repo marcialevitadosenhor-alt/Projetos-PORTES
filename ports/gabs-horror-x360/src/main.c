@@ -740,7 +740,10 @@ static void play_video(const char *dir, const char *name)
 	stop = paused = ended = 0;
 	song_psych = 0;
 	if (audio_open_ok && adpcm_open(&song, file)) {
-		sound = !pthread_create(&thread, 0, feed, 0);
+		pthread_attr_t attr; // mesma pilha usada nas musicas
+		pthread_attr_init(&attr);
+		pthread_attr_setstacksize(&attr, 512 * 1024);
+		sound = !pthread_create(&thread, &attr, feed, 0);
 		if (!sound) fclose(song.f);
 	}
 	wall_ms = sound ? -1 : 0;
@@ -758,7 +761,9 @@ static void play_video(const char *dir, const char *name)
 		else if (wall_ms >= 0) wall_ms += (int)(t - tick);
 		tick = t;
 		const int target = (int)((int64_t)audio_ms() * video.fps / 1000);
-		if (target >= video.count) break;
+		// o audio pode acabar antes do ultimo quadro, ou parar no meio: nunca ficar preso na tela
+		if (target >= video.count || video.next >= video.count ||
+			t - began > (uint64_t)video.count * 1000 / video.fps + 1000) break;
 		if (target < video.next) { xsdk_thread_sleep(3); continue; }
 		uint8_t *rgb = intro_frame(&video, target);
 		if (!rgb) break;
