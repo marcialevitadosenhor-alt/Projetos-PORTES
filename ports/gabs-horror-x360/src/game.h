@@ -12,7 +12,7 @@ typedef struct { int w, h; uint32_t *px; } Image;
 #ifndef PAR_ROWS /* no console o trabalho de tela cheia e dividido entre threads (par.h) */
 #define PAR_ROWS(fn, arg) fn(0, H, arg)
 #endif
-#define MAX_SONGS 128
+#define MAX_SONGS 300
 typedef struct { char name[48], audio[48], chart[48], world_file[16]; int scene; char dir[128]; int psych; char folder[48]; } Song;
 typedef struct { int x, y; Image im; int half; } Frame; // half: desenhado em dobro
 typedef struct { int n, fps; Frame *f; } Anim;

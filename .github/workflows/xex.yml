@@ -19,6 +19,7 @@ jobs:
             /ports/gabs-horror-x360/
             /.github/
             /Gabs Horror 3D.7z.*
+            /uploads/unofficial-windows-hotfix4b/
           sparse-checkout-cone-mode: false
       - run: cc -Wall -Wextra -Werror ports/gabs-horror-x360/src/rules_test.c -o /tmp/rules && /tmp/rules
       - run: cc -std=c11 -Wall -Wextra -Werror ports/gabs-horror-x360/src/manifest_test.c -o /tmp/manifest && /tmp/manifest
@@ -41,6 +42,9 @@ jobs:
           sudo apt-get install -y -qq cmake ninja-build p7zip-full ffmpeg python3-pil python3-numpy glslang-tools
           cat "Gabs Horror 3D.7z."* > /tmp/g.7z
           7z x -y -o/tmp/game /tmp/g.7z > /dev/null
+          7z x -y -o/tmp/sx uploads/unofficial-windows-hotfix4b/unofficial-windows-hotfix4b.7z.001 > /dev/null
+          rm -rf uploads/unofficial-windows-hotfix4b
+          export SONICEXE_ZIP=/tmp/sx/unofficial-windows-hotfix4b.zip
           sh ports/gabs-horror-x360/build.sh "/tmp/game/Gabs Horror 3D/Game" "$PWD/../xsdk"
       - name: Validate generated Xbox executables and package layout
         run: |

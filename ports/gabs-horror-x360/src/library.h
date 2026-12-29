@@ -7,7 +7,7 @@
 #include <stdio.h>
 #include <string.h>
 
-#define LIBRARY_MAX_SONGS 128
+#define LIBRARY_MAX_SONGS 300
 #define LIBRARY_NAME_MAX 48
 
 typedef struct {
