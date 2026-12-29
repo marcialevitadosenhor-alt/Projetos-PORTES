@@ -403,6 +403,7 @@ static void save_records(void)
 
 static const char RESTART[] = "";
 
+static void play_video(const char *dir, const char *name);
 static const char *play(const Song *s)
 {
 	char path[192];
@@ -469,9 +470,9 @@ static const char *play(const Song *s)
 		}
 	}
 	/* notas mais rapidas que o original: mais desafio (a janela de acerto nao muda) */
-	note_px *= 1.4f;
-	if (note_px < 1.0f) note_px = 1.0f;
-	if (note_px > 1.8f) note_px = 1.8f;
+	note_px *= 1.75f;
+	if (note_px < 1.3f) note_px = 1.3f;
+	if (note_px > 2.3f) note_px = 2.3f;
 	WorldRuntime world = { 0 };
 	int world_loaded = 0;
 	if (s->world_file[0]) {
@@ -714,15 +715,20 @@ static void intro_rows(int y0, int y1, void *arg)
 			out[0] = out[1] = 0xFF000000u | in[0] << 16 | in[1] << 8 | in[2];
 	}
 }
-static void play_intro(void)
+// name sem extensao: <dir><name>.mjv + <dir><name>.wav
+static void play_video(const char *dir, const char *name)
 {
+	char file[224];
+
 	static Intro video;
-	if (!intro_open(&video, DATA_DIR "intro.mjv")) { xsdk_log_write("abertura: sem data\\intro.mjv"); return; }
+	snprintf(file, sizeof file, "%s%s.mjv", dir, name);
+	if (!intro_open(&video, file)) return; // sem video: segue direto
+	snprintf(file, sizeof file, "%s%s.wav", dir, name);
 	pthread_t thread;
 	int sound = 0;
 	stop = paused = ended = 0;
 	song_psych = 0;
-	if (audio_open_ok && adpcm_open(&song, DATA_DIR "intro.wav")) {
+	if (audio_open_ok && adpcm_open(&song, file)) {
 		sound = !pthread_create(&thread, 0, feed, 0);
 		if (!sound) fclose(song.f);
 	}
@@ -793,7 +799,7 @@ int main(void)
 	load_config();
 	library_init();
 	load_records();
-	play_intro();
+	play_video(DATA_DIR, "intro");
 	unsigned old = pad(); // o botao que pulou o video nao confirma nada no menu
 	const char *message = 0;
 title_menu:
@@ -867,6 +873,11 @@ title_menu:
 				show();
 				message = explore(DATA_DIR, assets.worlds[sel[mode]].file, cfg.gfx, cfg.opt);
 			} else {
+				{ // cutscene da musica, se houver data\\cut-<audio>.mjv (nao repete no REINICIAR)
+					char cut[64];
+					snprintf(cut, sizeof cut, "cut-%s", assets.songs[sel[mode]].audio);
+					play_video(DATA_DIR, cut);
+				}
 				do message = play(&assets.songs[sel[mode]]); while (message == RESTART);
 			}
 			old = pad();

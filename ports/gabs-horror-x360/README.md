@@ -135,3 +135,8 @@ Fase de Natal e personagens da Chara: tools/extra_scenes.py. Fotos recortadas em
 - Ao abrir o jogo, toca o video enviado pelo autor (93 s) antes do menu; A, B ou START pulam.
 - `data\intro.mjv` (MJPEG 640x360, 20 fps, ampliado para 720p) + `data\intro.wav`. Para trocar: `python3 tools/make_intro.py video.mp4`.
 - Nao testado no console. Se ficar travado, ver o desempenho da decodificacao JPEG em `src/intro.h`.
+
+## 29/12/2026 - velocidade e cutscenes
+- Notas mais rapidas: rolagem 1,75x (entre 1,3 e 2,3 px/ms). Janela de acerto igual.
+- Cutscene por musica: se existir `data\cut-<audio>.mjv` + `.wav`, toca antes da musica (A/B/START pulam). Gerar com `tools/make_intro.py video.mp4 cut-<audio>`. Nenhuma incluida ainda.
+- Mod Indie Cross (Crossed Out): upload incompleto, faltam as partes .7z.002 a .006. Nao importado.
