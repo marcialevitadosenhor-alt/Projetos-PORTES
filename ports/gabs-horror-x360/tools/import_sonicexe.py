@@ -78,11 +78,81 @@ def cutscenes(z, data):
     print(f"Sonic.EXE: {len(CUTS)} cutscenes convertidas")
 
 
+JUMPS = "STORY MODE/images/tt/jump/"
+# imagem, som do mod
+SCARES = {"tails": (JUMPS + "Tails.webp", "jumpscareSound"), "knuckles": (JUMPS + "Knuckles.webp", "jumpscareSound"),
+          "eggman": (JUMPS + "Eggman.webp", "jumpscareSound"),
+          "simple": ("STORY MODE/images/slow/simplejump.webp", "simplejumpsound")}
+
+
+def scare_events(exe):
+    """{musica: [(ms, duracao, nome do susto ou None para chiado)]} a partir dos eventos do mod."""
+    out = {}
+    for m in re.finditer(rb"[\t\n\r\x20-\xff]{60,}", exe):
+        s = m.group()
+        if b"Static" not in s and b"static" not in s and b"Jumpscare" not in s:
+            continue
+        try:
+            o = json.JSONDecoder(strict=False).raw_decode(s[s.find(b"{"):].decode("utf-8", "replace"))[0]
+            song = o["song"] if isinstance(o.get("song"), dict) else o
+            events = [(float(e[0]), x) for e in song.get("events") or [] if isinstance(e, list) and len(e) == 2 for x in e[1]]
+        except (ValueError, TypeError, AttributeError):
+            continue
+        title = norm(str(song.get("song") or ""))
+        for t, x in events:
+            if x[0] == "TooSlowStatic":
+                out.setdefault("tooslow", set()).add((int(t), 250, None))
+            elif x[0] == "TripleTStatic":
+                out.setdefault("tripletrouble", set()).add((int(t), 300, None))
+            elif x[0] == "static" and title:
+                out.setdefault(title, set()).add((int(t), 150, None))
+            elif x[0] == "Jumpscare" and title:
+                out.setdefault(title, set()).add((int(t), 600, str(x[1]).lower() or "tails"))
+    # o susto do Too Slow e fixo no codigo do mod, sem evento no chart: horarios escolhidos aqui
+    if "tooslow" in out:
+        out["tooslow"] |= {(81700, 600, "simple"), (190700, 600, "simple")}
+    return {k: sorted(v, key=lambda e: (e[0], e[2] or "")) for k, v in out.items()}
+
+
+def add_scares(z, data, key, events, tmp):
+    """Grava <key>.jmp e .j0.. e mistura o som do susto no audio (sem custo durante o jogo)."""
+    from PIL import Image
+    images, rows, sounds = [], [], []
+    for t, length, name in events:
+        index = -1
+        if name in SCARES:
+            picture, sound = SCARES[name]
+            if name not in images:
+                im = Image.open(z.extract(f"contents/{picture}", tmp)).convert("RGBA").resize((1280, 720))
+                black = Image.new("RGBA", im.size, (0, 0, 0, 255))
+                r, g, b, a = Image.alpha_composite(black, im).split()
+                (data / f"{key}.j{len(images)}").write_bytes(
+                    struct.pack(">II", 1280, 720) + Image.merge("RGBA", (a, r, g, b)).tobytes())
+                images.append(name)
+            index = images.index(name)
+            sounds.append((t, z.extract(f"contents/STORY MODE/sounds/{sound}.ogg", tmp)))
+        rows.append(f"{t}|{length}|{index}\n")
+    (data / f"{key}.jmp").write_text("".join(rows))
+    if sounds:
+        song, mixed = data / f"{key}.wav", data / f"{key}.mix.wav"
+        cmd = ["ffmpeg", "-y", "-v", "error", "-i", str(song)]
+        for _, p in sounds:
+            cmd += ["-i", str(p)]
+        chain = "".join(f"[{i}]aresample=48000,adelay={t}:all=1[s{i}];" for i, (t, _) in enumerate(sounds, 1))
+        chain += "[0]" + "".join(f"[s{i}]" for i in range(1, len(sounds) + 1))
+        chain += f"amix=inputs={len(sounds) + 1}:duration=first:normalize=0,alimiter=limit=0.95"
+        subprocess.run(cmd + ["-filter_complex", chain, "-ac", "2", "-ar", "48000", "-c:a", "adpcm_ima_wav",
+                              "-block_size", "256", str(mixed)], check=True)
+        mixed.replace(song)
+
+
 def main():
     data = pathlib.Path(sys.argv[1])
     data.mkdir(parents=True, exist_ok=True)
     z = zipfile.ZipFile(sys.argv[2])
-    found = charts(z.read("Vs Sonic.exe"))
+    exe = z.read("Vs Sonic.exe")
+    found = charts(exe)
+    scares = scare_events(exe)
     songs = {}
     for i in z.infolist():
         p = i.filename.split("/")
@@ -97,6 +167,8 @@ def main():
         with tempfile.TemporaryDirectory() as tmp, zipfile.ZipFile(sys.argv[2]) as zz:
             files = sorted(songs[folder], key=lambda i: (not i.filename.endswith("Inst.ogg"), i.filename))
             write_audio([zz.extract(i, tmp) for i in files], data / f"{key}.wav")
+            if norm(folder) in scares:
+                add_scares(zz, data, key, scares[norm(folder)], tmp)
         return f"{title}|{key}|-1|{key}\n"
 
     order = sorted(songs, key=lambda f: (STORY.index(norm(f)) if norm(f) in STORY else len(STORY), f))

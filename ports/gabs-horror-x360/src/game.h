@@ -782,6 +782,7 @@ static void draw_play_layer(uint32_t *c, const Assets *a, const Note *n, int cou
 	else memset(c, 0, W * H * sizeof *c);
 	if (with_background) stagefx_weather(c, now, fx_opt);
 	if (scene) draw_chars(c, scene, now);
+	if (with_background) stagefx_scare(c, now);
 	// com legenda, as setas do Coringa nao sao desenhadas: o espaco embaixo dele fica livre
 	const int subtitled = stagefx.on && stagefx.nsubs > 0; // letras dos mods nao escondem setas
 	if (subtitled) player_only = 0;
@@ -813,6 +814,8 @@ static void draw_play_layer(uint32_t *c, const Assets *a, const Note *n, int cou
 		ring_art(c, rx, SY(110), down ? 50 : 46, down ? 28 : 30, down ? 0xFFFFFFFF : now - fx_miss_at < 180 ? 0xFFFF4040 : 0xFF909090);
 		text(c, a, rx - 9, SY(110) - 16, 0xFFFFFFFF, "X");
 	}
+	// trecho com muitas notas na tela: sem o brilho por nota, que e a mistura mais cara
+	const int dense = note_lower_bound(n, count, now + (int)(720 / note_px)) - note_lower_bound(n, count, now) > 8;
 	// O chart e ordenado por tempo: pula notas antigas fora da janela visivel.
 	for (int i = note_lower_bound(n, count, now - p->max_hold_ms - 200); i < count; i++) {
 		int dt = (int)n[i].t - now;
@@ -847,7 +850,7 @@ static void draw_play_layer(uint32_t *c, const Assets *a, const Note *n, int cou
 			if (fx_opt < 3) center(c, &a->glow[kind == NOTE_MAJIN ? 1 : kind == NOTE_MUDDLE ? 2 : 3], x, y, 0xFF808080 + pulse * 0x010101);
 			center(c, &a->special[kind - 1 > 3 ? 3 : kind - 1][l], x, y, 0xFFFFFFFF);
 		} else { // notas normais e eventos visuais sem sprite proprio usam a seta da faixa
-			if (fx_opt == 0 && player) center(c, &a->glow[l], x, y, 0xFF909090);
+			if (fx_opt == 0 && player && !dense) center(c, &a->glow[l], x, y, 0xFF909090);
 			center(c, player && stagefx.note[l].px ? &stagefx.note[l] : &a->note[l], x, y, 0xFFFFFFFF);
 		}
 	}

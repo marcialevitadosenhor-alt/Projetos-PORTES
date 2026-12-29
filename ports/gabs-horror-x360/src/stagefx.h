@@ -2,15 +2,22 @@
  *   .fx      liga os efeitos (conteudo: duracao da batida em ms)
  *   .n0-.n3  sprites proprios das notas do jogador (esquerda, baixo, cima, direita)
  *   .p0-.p2  imagens que aparecem a cada 25 de combo
+ *   .jmp     sustos "inicio_ms|duracao_ms|imagem" (imagem -1 = chiado)
+ *   .j0-.j3  imagens de tela cheia dos sustos
  *   .sub     legendas "inicio_ms|fim_ms|texto" (UTF-8); "?" marca trecho para revisar
  * e data\subfont.raw + subfont.w, a fonte das legendas. */
 #define SUB_MAX 160
+#define SCARE_MAX 160
+typedef struct { int at, len, image; } Scare;
 typedef struct { int from, to; char text[160]; } Sub;
 static struct {
 	int on, nsubs, turn, turn_at, combo_shown, pop_at, pop;
 	Image note[4], pops[3], font;
 	uint8_t width[224];
 	Sub subs[SUB_MAX];
+	int nscares;
+	Scare scares[SCARE_MAX];
+	Image scare[4]; // carregadas antes da musica: nada de disco durante as notas
 } stagefx;
 
 static void stagefx_free(void)
@@ -18,6 +25,7 @@ static void stagefx_free(void)
 	for (int i = 0; i < 4; i++) free(stagefx.note[i].px);
 	for (int i = 0; i < 3; i++) free(stagefx.pops[i].px);
 	free(stagefx.font.px);
+	for (int i = 0; i < 4; i++) free(stagefx.scare[i].px);
 	memset(&stagefx, 0, sizeof stagefx);
 	stage_beat_ms = 0;
 }
@@ -52,10 +60,46 @@ static int sub_load(const char *path)
 	fclose(f);
 	return stagefx.nsubs;
 }
+static void scare_load(const char *prefix)
+{
+	char path[256], line[64];
+	snprintf(path, sizeof path, "%s.jmp", prefix);
+	FILE *f = fopen(path, "rb");
+	if (!f) return;
+	while (stagefx.nscares < SCARE_MAX && fgets(line, sizeof line, f)) {
+		Scare s;
+		if (sscanf(line, "%d|%d|%d", &s.at, &s.len, &s.image) == 3 && s.len > 0 && s.image >= -1 && s.image < 4)
+			stagefx.scares[stagefx.nscares++] = s;
+	}
+	fclose(f);
+	for (int i = 0; i < 4; i++) {
+		snprintf(path, sizeof path, "%s.j%d", prefix, i);
+		load_image(&stagefx.scare[i], "", path);
+	}
+}
+/* Susto: a imagem troca o fundo (as notas continuam por cima); chiado = faixas cinzas. */
+static void stagefx_scare(uint32_t *c, int now)
+{
+	for (int i = 0; i < stagefx.nscares; i++) {
+		const Scare *s = &stagefx.scares[i];
+		if (now < s->at || now >= s->at + s->len) continue;
+		if (s->image >= 0) {
+			const Image *im = &stagefx.scare[s->image];
+			if (im->px && im->w == W && im->h == H) memcpy(c, im->px, (size_t)W * H * 4);
+		} else {
+			unsigned seed = (unsigned)(now / 33) * 2654435761u;
+			for (int k = 0; k < 40; k++) {
+				seed = seed * 1103515245u + 12345u;
+				blend(c, 0, (int)(seed >> 8) % H, W, 2 + (int)(seed % 5), seed & 64 ? 0xFFFFFFFF : 0xFF202020, 110);
+			}
+		}
+	}
+}
 static void stagefx_load(const char *prefix, const char *font_dir)
 {
 	char path[256];
 	stagefx_free();
+	scare_load(prefix);
 	snprintf(path, sizeof path, "%s.fx", prefix);
 	FILE *f = fopen(path, "rb");
 	if (f) {
