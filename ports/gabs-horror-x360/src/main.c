@@ -402,6 +402,7 @@ static void save_records(void)
 }
 
 static const char RESTART[] = "";
+static int song_won; // libera a cutscene final
 
 static void play_video(const char *dir, const char *name);
 static const char *play(const Song *s)
@@ -665,6 +666,7 @@ close_file:
 	modfx_free();
 	free(n);
 	if (finished) {
+		if (finished == 2) song_won = 1;
 		const int i = library_original_index(s), record = !training && finished == 2 && p.score > records[i];
 		if (record) { records[i] = p.score; save_records(); }
 		draw_results(canvas, &assets, s->name, &p, finished == 2, record, training);
@@ -726,6 +728,15 @@ static void play_video(const char *dir, const char *name)
 	snprintf(file, sizeof file, "%s%s.wav", dir, name);
 	pthread_t thread;
 	int sound = 0;
+	{ // o video pode vir depois de uma musica: esvazia a fila antiga e zera o relogio
+		const unsigned total = audio_base + audio_queued;
+		XsdkAudioStats st = { 0 };
+		for (int w = 0; audio_open_ok && w < 100; w++) { xsdk_audio_stats(&st); if (st.played >= total) break; xsdk_thread_sleep(5); }
+		audio_base = total;
+		silent_base = st.silent;
+		audio_queued = 0;
+	}
+	qt_on = 0;
 	stop = paused = ended = 0;
 	song_psych = 0;
 	if (audio_open_ok && adpcm_open(&song, file)) {
@@ -878,7 +889,14 @@ title_menu:
 					snprintf(cut, sizeof cut, "cut-%s", assets.songs[sel[mode]].audio);
 					play_video(DATA_DIR, cut);
 				}
-				do message = play(&assets.songs[sel[mode]]); while (message == RESTART);
+				const Song *chosen = &assets.songs[sel[mode]];
+				song_won = 0;
+				do message = play(chosen); while (message == RESTART);
+				if (song_won) { // final da musica: data\\cut-<audio>-fim.mjv
+					char cut[64];
+					snprintf(cut, sizeof cut, "cut-%s-fim", chosen->audio);
+					play_video(DATA_DIR, cut);
+				}
 			}
 			old = pad();
 		}

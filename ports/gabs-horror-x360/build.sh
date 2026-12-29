@@ -50,8 +50,11 @@ rm -rf build/mods
 mkdir -p build/omni && cat mods/_inbox/omniverse/omni.zip.* > build/omni.zip && unzip -q build/omni.zip -d build/omni
 python3 tools/import_psych.py out/GabsHorror360/data omni build/omni
 rm -rf build/omni build/omni.zip
+# Indie Cross - Crossed Out (notas geradas) e cutscenes
+python3 tools/import_ic.py out/GabsHorror360/data
+cp assets/cut/* out/GabsHorror360/data/
 python3 tools/make_thumbs.py out/GabsHorror360/data
-for chart in out/GabsHorror360/data/gar-*.chr out/GabsHorror360/data/sp-*.chr out/GabsHorror360/data/eos-*.chr out/GabsHorror360/data/omni-*.chr; do
+for chart in out/GabsHorror360/data/gar-*.chr out/GabsHorror360/data/sp-*.chr out/GabsHorror360/data/eos-*.chr out/GabsHorror360/data/omni-*.chr out/GabsHorror360/data/ic-*.chr; do
     # 1 = notas densas demais para o robo (chart valido); outro codigo = arquivo invalido
     build/host_test "$chart" || [ $? -eq 1 ]
 done

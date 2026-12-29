@@ -140,3 +140,8 @@ Fase de Natal e personagens da Chara: tools/extra_scenes.py. Fotos recortadas em
 - Notas mais rapidas: rolagem 1,75x (entre 1,3 e 2,3 px/ms). Janela de acerto igual.
 - Cutscene por musica: se existir `data\cut-<audio>.mjv` + `.wav`, toca antes da musica (A/B/START pulam). Gerar com `tools/make_intro.py video.mp4 cut-<audio>`. Nenhuma incluida ainda.
 - Mod Indie Cross (Crossed Out): upload incompleto, faltam as partes .7z.002 a .006. Nao importado.
+
+## Indie Cross - Crossed Out importado (29/12/2026)
+- Chegaram todas as partes, mas o .zip tem ~38 MB zerados dentro do .exe: os charts originais se perderam. `tools/import_ic.py` GERA as notas pelas vozes (faixas marcadas "(auto)"). Com um download integro, portar os charts reais.
+- Audio, cenario (finale BG2), Cuphead e BF originais; a combinacao cenario/personagens por musica e escolha nossa.
+- Cutscenes em `assets/cut/` (`cut-<audio>` antes, `cut-<audio>-fim` ao vencer); a ordem foi presumida. Nao testado no console.
