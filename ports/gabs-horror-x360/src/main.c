@@ -159,9 +159,20 @@ static Song all_songs[MAX_SONGS];
 static LibraryEntry library_entries[MAX_SONGS];
 static int all_song_count, library_selected;
 static int library_original_index(const Song *song) { for (int i = 0; i < all_song_count; ++i) if (!strcmp(all_songs[i].name, song->name)) return i; return 0; }
+static int itishe_unlocked_now(void)
+{
+    return progress_itishe_unlocked(progress_completed_base(all_songs, records, all_song_count, DATA_DIR));
+}
+static int itishe_song(const Song *song)
+{
+    return song && strstr(song->dir, "\\mods\\trans\\active\\itishe\\") != 0;
+}
 static void library_rebuild_assets(void) {
     assets.count = 0;
-    for (int i = 0; i < all_song_count; ++i) if (!library_entries[i].hidden && assets.count < MAX_SONGS) assets.songs[assets.count++] = all_songs[i];
+    const int unlocked = itishe_unlocked_now();
+    for (int i = 0; i < all_song_count; ++i)
+        if (!library_entries[i].hidden && (unlocked || !itishe_song(&all_songs[i])) && assets.count < MAX_SONGS)
+            assets.songs[assets.count++] = all_songs[i];
 }
 static int safe_mod_component(const char *s)
 {
@@ -274,6 +285,10 @@ static void library_init(void) {
         library_entries[i].hidden = 0;
     }
     library_load(library_entries, all_song_count, LIBRARY_FILE);
+    /* O mod fica fora da lista principal ate o jogador concluir 10 fases base. */
+    if (!itishe_unlocked_now())
+        for (int i = 0; i < all_song_count; ++i)
+            if (itishe_song(&all_songs[i])) library_entries[i].hidden = 1;
     library_rebuild_assets();
 }
 static void library_restore_all(void) {
@@ -406,10 +421,7 @@ static int completed_base_phases(void)
 {
     return progress_completed_base(all_songs, records, all_song_count, DATA_DIR);
 }
-static int is_itishe_mod(const Song *song)
-{
-    return song && strstr(song->dir, "\\mods\\trans\\active\\itishe\\") != 0;
-}
+static int is_itishe_mod(const Song *song) { return itishe_song(song); }
 static char unlock_message[64];
 
 static const char RESTART[] = "";
@@ -824,8 +836,8 @@ int main(void)
 	par_start();
 	int title_sel = 0, title_page = 0, library_page = 0;
 	load_config();
-	library_init();
 	load_records();
+	library_init();
 	play_video(DATA_DIR, "intro");
 	unsigned old = pad(); // o botao que pulou o video nao confirma nada no menu
 	const char *message = 0;
