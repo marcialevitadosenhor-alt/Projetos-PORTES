@@ -900,25 +900,39 @@ title_menu:
 				show();
 				message = explore(DATA_DIR, assets.worlds[sel[mode]].file, cfg.gfx, cfg.opt);
 			} else {
-				{ // cutscene da musica, se houver data\\cut-<audio>.mjv (nao repete no REINICIAR)
-					char cut[64];
-					snprintf(cut, sizeof cut, "cut-%s", assets.songs[sel[mode]].audio);
-					play_video(DATA_DIR, cut);
-				}
-				const Song *chosen = &assets.songs[sel[mode]];
-				song_won = 0;
-				do message = play(chosen); while (message == RESTART);
-				if (song_won) { // final da musica: data\\cut-<audio>-fim.mjv
-					char cut[64];
-					snprintf(cut, sizeof cut, "cut-%s-fim", chosen->audio);
-					play_video(DATA_DIR, cut);
-				}
+                const Song *chosen = &assets.songs[sel[mode]];
+                const int completed = completed_base_phases();
+                if (is_itishe_mod(chosen) && !progress_itishe_unlocked(completed)) {
+                    snprintf(unlock_message, sizeof unlock_message,
+                             "BLOQUEADO: %d/10 fases concluidas", completed);
+                    message = unlock_message;
+                } else {
+                    { // cutscene da musica, se houver data\\cut-<audio>.mjv (nao repete no REINICIAR)
+                        char cut[64];
+                        snprintf(cut, sizeof cut, "cut-%s", chosen->audio);
+                        play_video(DATA_DIR, cut);
+                    }
+                    song_won = 0;
+                    do message = play(chosen); while (message == RESTART);
+                    if (song_won) { // final da musica: data\\cut-<audio>-fim.mjv
+                        char cut[64];
+                        snprintf(cut, sizeof cut, "cut-%s-fim", chosen->audio);
+                        play_video(DATA_DIR, cut);
+                    }
+                }
 			}
 			old = pad();
 		}
 		refresh_menu_preview(mode, sel[mode]);
 		char info[40] = "LB/RB: pagina";
-		if (!mode) { int ri = assets.count > 0 ? library_original_index(&assets.songs[sel[0]]) : 0; snprintf(info, sizeof info, "RECORDE:%d %s", records[ri], training ? "[TREINO]" : "START:treino"); }
+		if (!mode) {
+            int ri = assets.count > 0 ? library_original_index(&assets.songs[sel[0]]) : 0;
+            if (assets.count > 0 && is_itishe_mod(&assets.songs[sel[0]]) &&
+                !progress_itishe_unlocked(completed_base_phases()))
+                snprintf(info, sizeof info, "BLOQUEADO: %d/10", completed_base_phases());
+            else
+                snprintf(info, sizeof info, "RECORDE:%d %s", records[ri], training ? "[TREINO]" : "START:treino");
+        }
 		draw_selection_menu(canvas, &assets, mode, sel[mode], &cfg, (int)(clock_ms() - boot), info, message ? message
 			: mode ? "A:abrir Y:musicas BACK:menu" : "A:jogar Y:3D B:gerenciar BACK:menu", &menu_preview_scene);
 		if (!show()) break;
