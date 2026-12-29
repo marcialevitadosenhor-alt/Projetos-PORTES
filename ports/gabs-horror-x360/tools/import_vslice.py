@@ -499,7 +499,7 @@ def write_chart(path, notes):
         if t < 0 or not 0 <= d < 8:
             continue
         raw_kind = str(n.get("k") or "")
-        kind = 6 if raw_kind.lower() in ("noanim", "no-anim", "noanimation") else 0
+        kind = 6 if raw_kind.lower() in ("noanim", "no-anim", "noanimation") else 1 if raw_kind == "hurt" else 0
         if raw_kind == "shake":
             shakes.append(t)
         row = (t, max(0, min(65535, int(round(float(n.get("l") or 0))))), d % 4, kind, int(d < 4))

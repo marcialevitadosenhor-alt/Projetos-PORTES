@@ -129,3 +129,4 @@ Fase de Natal e personagens da Chara: tools/extra_scenes.py. Fotos recortadas em
 - Menu le miniaturas prontas (`sN.thm`, `tools/make_thumbs.py`).
 - Notas: rolagem 1,4x mais rapida (entre 1,0 e 1,8 px/ms). Faixas: direcional, X A Y B ou LT LB RB RT. Esquiva: R3/L3.
 - Spooky Mix: so semanas 1 e 7, tutorial e Ooga Boogey. Personagem do jogador nao fica mais espelhado.
+- Corrupted Omniverse: 11 musicas (`tools/import_psych.py`). Fora por dano no .zip original: Race Against Time (Inst.ogg), a voz da Quad Omnitrixies e os sprites bf-spring, fourarms, feedback e burn-death.

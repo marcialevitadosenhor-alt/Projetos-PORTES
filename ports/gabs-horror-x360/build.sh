@@ -44,8 +44,12 @@ rm -rf build/mods
 python3 tools/unpack_mods.py mods/_inbox build/mods
 python3 tools/import_vslice.py out/GabsHorror360/data gar=build/mods/gar sp=build/mods/sp eos=build/mods/eos
 rm -rf build/mods
+# Corrupted Omniverse (Psych Engine), pacote reduzido em partes de ate 90 MB
+mkdir -p build/omni && cat mods/_inbox/omniverse/omni.zip.* > build/omni.zip && unzip -q build/omni.zip -d build/omni
+python3 tools/import_psych.py out/GabsHorror360/data omni build/omni
+rm -rf build/omni build/omni.zip
 python3 tools/make_thumbs.py out/GabsHorror360/data
-for chart in out/GabsHorror360/data/gar-*.chr out/GabsHorror360/data/sp-*.chr out/GabsHorror360/data/eos-*.chr; do
+for chart in out/GabsHorror360/data/gar-*.chr out/GabsHorror360/data/sp-*.chr out/GabsHorror360/data/eos-*.chr out/GabsHorror360/data/omni-*.chr; do
     # 1 = notas densas demais para o robo (chart valido); outro codigo = arquivo invalido
     build/host_test "$chart" || [ $? -eq 1 ]
 done
