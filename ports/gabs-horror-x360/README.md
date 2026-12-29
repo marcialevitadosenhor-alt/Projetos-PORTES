@@ -145,3 +145,9 @@ Fase de Natal e personagens da Chara: tools/extra_scenes.py. Fotos recortadas em
 - Chegaram todas as partes, mas o .zip tem ~38 MB zerados dentro do .exe: os charts originais se perderam. `tools/import_ic.py` GERA as notas pelas vozes (faixas marcadas "(auto)"). Com um download integro, portar os charts reais.
 - Audio, cenario (finale BG2), Cuphead e BF originais; a combinacao cenario/personagens por musica e escolha nossa.
 - Cutscenes em `assets/cut/` (`cut-<audio>` antes, `cut-<audio>-fim` ao vencer); a ordem foi presumida. Nao testado no console.
+
+## Personagem Itishe — desbloqueio por progresso
+- O build importa somente o sprite totalmente vestido de Itishe, como personagem de uma faixa de demonstração que reutiliza chart/audio base.
+- Galerias, cenas e faixas adultas do ZIP de origem não são incluídas.
+- A faixa aparece no catálogo, mas só pode ser iniciada após concluir 10 músicas originais em modo normal (recorde salvo). Modo treino e faixas de mods não contam.
+- O progresso é guardado no arquivo de recordes já existente.

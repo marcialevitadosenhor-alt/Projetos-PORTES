@@ -8,6 +8,8 @@ rm -rf out/GabsHorror360
 mkdir -p build
 cc -std=c11 -O2 -Wall -Wextra -Werror src/library_test.c -o build/library_test
 build/library_test
+cc -std=c11 -O2 -Wall -Wextra -Werror src/progress_test.c -o build/progress_test
+build/progress_test
 cc -std=c11 -O2 -Wall -Wextra -Werror src/manifest_test.c -o build/manifest_test
 build/manifest_test
 TC=${3:-$HOME/xsdk-gcc}
@@ -40,6 +42,8 @@ for chart in out/GabsHorror360/data/*.chr; do
 done
 python3 tools/convert_scenes.py "$1" out/GabsHorror360/data
 python3 tools/extra_scenes.py out/GabsHorror360/data
+# Somente o personagem Itishe (sem galeria, cenas ou faixas adultas do pacote original).
+python3 tools/import_itishe.py out/GabsHorror360/data out/GabsHorror360/mods/trans/active/itishe
 build/host_test out/GabsHorror360/data/natal_coringa.chr
 # Mods Garcello, Spooky Mix e FNF But Eos (partes .7z em mods/_inbox), no topo do menu.
 rm -rf build/mods

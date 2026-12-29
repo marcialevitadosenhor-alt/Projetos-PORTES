@@ -6,6 +6,7 @@
 #include "par.h"
 #define PAR_ROWS(fn, arg) par_rows(fn, arg)
 #include "game.h"
+#include "progress.h"
 #include "modfx.h"
 #include "psych.h"
 #include "intro.h"
@@ -155,12 +156,24 @@ static XsdkTexture frame;
 #define CONFIG "hdd:\\gabs_horror_config.txt"
 #define LIBRARY_FILE "hdd:\\gabs_horror_biblioteca.txt"
 static Song all_songs[MAX_SONGS];
+static int records[MAX_SONGS];
 static LibraryEntry library_entries[MAX_SONGS];
 static int all_song_count, library_selected;
 static int library_original_index(const Song *song) { for (int i = 0; i < all_song_count; ++i) if (!strcmp(all_songs[i].name, song->name)) return i; return 0; }
+static int itishe_unlocked_now(void)
+{
+    return progress_itishe_unlocked(progress_completed_base(all_songs, records, all_song_count, DATA_DIR));
+}
+static int itishe_song(const Song *song)
+{
+    return song && strstr(song->dir, "\\mods\\trans\\active\\itishe\\") != 0;
+}
 static void library_rebuild_assets(void) {
     assets.count = 0;
-    for (int i = 0; i < all_song_count; ++i) if (!library_entries[i].hidden && assets.count < MAX_SONGS) assets.songs[assets.count++] = all_songs[i];
+    const int unlocked = itishe_unlocked_now();
+    for (int i = 0; i < all_song_count; ++i)
+        if (!library_entries[i].hidden && (unlocked || !itishe_song(&all_songs[i])) && assets.count < MAX_SONGS)
+            assets.songs[assets.count++] = all_songs[i];
 }
 static int safe_mod_component(const char *s)
 {
@@ -273,6 +286,10 @@ static void library_init(void) {
         library_entries[i].hidden = 0;
     }
     library_load(library_entries, all_song_count, LIBRARY_FILE);
+    /* O mod fica fora da lista principal ate o jogador concluir 10 fases base. */
+    if (!itishe_unlocked_now())
+        for (int i = 0; i < all_song_count; ++i)
+            if (itishe_song(&all_songs[i])) library_entries[i].hidden = 1;
     library_rebuild_assets();
 }
 static void library_restore_all(void) {
@@ -378,7 +395,6 @@ static void refresh_menu_preview(int mode, int selected)
 }
 
 static int training;
-static int records[MAX_SONGS];
 #define RECORDS "hdd:\\gabs_horror_recordes.txt"
 static void load_records(void)
 {
@@ -400,6 +416,13 @@ static void save_records(void)
 		if (records[i]) fprintf(f, "%s|%d\n", all_songs[i].name, records[i]);
 	fclose(f);
 }
+
+static int completed_base_phases(void)
+{
+    return progress_completed_base(all_songs, records, all_song_count, DATA_DIR);
+}
+static int is_itishe_mod(const Song *song) { return itishe_song(song); }
+static char unlock_message[64];
 
 static const char RESTART[] = "";
 static int song_won; // libera a cutscene final
@@ -813,8 +836,8 @@ int main(void)
 	par_start();
 	int title_sel = 0, title_page = 0, library_page = 0;
 	load_config();
-	library_init();
 	load_records();
+	library_init();
 	play_video(DATA_DIR, "intro");
 	unsigned old = pad(); // o botao que pulou o video nao confirma nada no menu
 	const char *message = 0;
@@ -889,25 +912,39 @@ title_menu:
 				show();
 				message = explore(DATA_DIR, assets.worlds[sel[mode]].file, cfg.gfx, cfg.opt);
 			} else {
-				{ // cutscene da musica, se houver data\\cut-<audio>.mjv (nao repete no REINICIAR)
-					char cut[64];
-					snprintf(cut, sizeof cut, "cut-%s", assets.songs[sel[mode]].audio);
-					play_video(DATA_DIR, cut);
-				}
-				const Song *chosen = &assets.songs[sel[mode]];
-				song_won = 0;
-				do message = play(chosen); while (message == RESTART);
-				if (song_won) { // final da musica: data\\cut-<audio>-fim.mjv
-					char cut[64];
-					snprintf(cut, sizeof cut, "cut-%s-fim", chosen->audio);
-					play_video(DATA_DIR, cut);
-				}
+                const Song *chosen = &assets.songs[sel[mode]];
+                const int completed = completed_base_phases();
+                if (is_itishe_mod(chosen) && !progress_itishe_unlocked(completed)) {
+                    snprintf(unlock_message, sizeof unlock_message,
+                             "BLOQUEADO: %d/10 fases concluidas", completed);
+                    message = unlock_message;
+                } else {
+                    { // cutscene da musica, se houver data\\cut-<audio>.mjv (nao repete no REINICIAR)
+                        char cut[64];
+                        snprintf(cut, sizeof cut, "cut-%s", chosen->audio);
+                        play_video(DATA_DIR, cut);
+                    }
+                    song_won = 0;
+                    do message = play(chosen); while (message == RESTART);
+                    if (song_won) { // final da musica: data\\cut-<audio>-fim.mjv
+                        char cut[64];
+                        snprintf(cut, sizeof cut, "cut-%s-fim", chosen->audio);
+                        play_video(DATA_DIR, cut);
+                    }
+                }
 			}
 			old = pad();
 		}
 		refresh_menu_preview(mode, sel[mode]);
 		char info[40] = "LB/RB: pagina";
-		if (!mode) { int ri = assets.count > 0 ? library_original_index(&assets.songs[sel[0]]) : 0; snprintf(info, sizeof info, "RECORDE:%d %s", records[ri], training ? "[TREINO]" : "START:treino"); }
+		if (!mode) {
+            int ri = assets.count > 0 ? library_original_index(&assets.songs[sel[0]]) : 0;
+            if (assets.count > 0 && is_itishe_mod(&assets.songs[sel[0]]) &&
+                !progress_itishe_unlocked(completed_base_phases()))
+                snprintf(info, sizeof info, "BLOQUEADO: %d/10", completed_base_phases());
+            else
+                snprintf(info, sizeof info, "RECORDE:%d %s", records[ri], training ? "[TREINO]" : "START:treino");
+        }
 		draw_selection_menu(canvas, &assets, mode, sel[mode], &cfg, (int)(clock_ms() - boot), info, message ? message
 			: mode ? "A:abrir Y:musicas BACK:menu" : "A:jogar Y:3D B:gerenciar BACK:menu", &menu_preview_scene);
 		if (!show()) break;
