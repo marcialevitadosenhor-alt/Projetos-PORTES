@@ -227,8 +227,11 @@ fail:
 	free_scene(s);
 	return 0;
 }
+// Fase com anel (Sonic.EXE): coluna 4, no meio das setas, tocada no X.
+static int ring_lanes;
 static void sing(Scene *s, int c, int lane, int now, int len)
 {
+	if (lane > 3) return; // o anel nao tem pose
 	s->lane[c] = lane + 1;
 	s->start[c] = now;
 	s->until[c] = now + 350 + len;
@@ -243,12 +246,13 @@ static Note *load_chart(const char *path, int *count)
 	int c = be32(h + 4);
 	if (c < 1 || c > 20000 || !(n = calloc(c, sizeof *n))) goto end;
 	for (int i = 0; i < c; i++) {
-		if (fread(h, 1, 12, f) != 12 || h[6] > 3 || h[7] > NOTE_NO_ANIM || h[8] > 1) {
+		if (fread(h, 1, 12, f) != 12 || h[6] > 4 || (h[6] == 4 && !h[8]) || h[7] > NOTE_NO_ANIM || h[8] > 1) {
 			free(n); n = 0; goto end;
 		}
 		n[i] = (Note){ be32(h), h[4] << 8 | h[5], h[6], h[7], h[8], 0 };
 		// O runtime usa busca binaria e cursores; chart fora de ordem e arquivo corrompido nao podem travar a fase.
 		if (i && n[i].t < n[i - 1].t) { free(n); n = 0; goto end; }
+		if (n[i].lane == 4) ring_lanes = 1;
 	}
 	*count = c;
 end:
@@ -671,6 +675,27 @@ static void draw_title_menu(uint32_t *c, const Assets *a, int ms, int selected, 
 }
 
 static const int lane_x[4] = { 0, 125, 250, 375 };
+// Cinco colunas do jogador: esquerda, baixo, (anel), cima, direita.
+static const int ring_x[5] = { -32, 78, 298, 408, 188 };
+static int player_lane_x(int l) { return ring_lanes ? ring_x[l] : lane_x[l]; }
+// Anel desenhado por codigo: duas faixas por linha, sem textura.
+static void ring_art(uint32_t *c, int cx, int cy, int outer, int inner, uint32_t color)
+{
+	int o = outer, i = inner;
+	for (int dy = 0; dy <= outer; dy++) {
+		while (o > 0 && o * o + dy * dy > outer * outer) o--;
+		while (i > 0 && i * i + dy * dy > inner * inner) i--;
+		const int in = dy <= inner ? i : 0;
+		for (int side = 0; side < (dy ? 2 : 1); side++) {
+			const int y = side ? cy - dy : cy + dy;
+			if (!in) blend(c, cx - o, y, 2 * o + 1, 1, color, 255);
+			else {
+				blend(c, cx - o, y, o - in, 1, color, 255);
+				blend(c, cx + in + 1, y, o - in, 1, color, 255);
+			}
+		}
+	}
+}
 // Efeitos: quantidade depende da otimizacao (fx_opt 0..3).
 static int fx_opt;
 static struct { int t, lane, big; } fx_hits[16];
@@ -752,7 +777,7 @@ static void hold_art(uint32_t *c, const Image *piece, const Image *tail, int x, 
 }
 static void draw_play_layer(uint32_t *c, const Assets *a, const Note *n, int count, const Play *p, int now, unsigned held, const char *message, const Scene *scene, int player_only, int with_background)
 {
-	static const uint32_t color[4] = { 0xFFC24B99, 0xFF00C0FF, 0xFF12FA05, 0xFFF9393F };
+	static const uint32_t color[5] = { 0xFFC24B99, 0xFF00C0FF, 0xFF12FA05, 0xFFF9393F, 0xFFFFD020 };
 	if (with_background) draw_background(c, scene && scene->bg.px ? scene->bg.px : a->stage.px, now);
 	else memset(c, 0, W * H * sizeof *c);
 	if (with_background) stagefx_weather(c, now, fx_opt);
@@ -764,12 +789,12 @@ static void draw_play_layer(uint32_t *c, const Assets *a, const Note *n, int cou
 	fx_misses = p->misses;
 	// Layout solo: quatro colunas centralizadas, sem o campo do oponente.
 	const int player_x = player_only ? 452 : 785;
-	if (player_only) blend(c, 400, 0, 480, H, 0xFF000000, 92);
-	else shade(c, 720, 505);
+	if (player_only) blend(c, ring_lanes ? 365 : 400, 0, ring_lanes ? 550 : 480, H, 0xFF000000, 92);
+	else shade(c, ring_lanes ? 690 : 720, ring_lanes ? 565 : 505);
 	for (int l = 0; l < 4; l++) {
 		if (held >> l & 1) {
-			blend(c, player_x + lane_x[l] - 55, down_scroll ? H - 570 : 110, 110, 460, color[l], 36);
-			if (fx_opt < 2) center(c, &a->glow[l], player_x + lane_x[l], SY(110), 0xFFFFFFFF);
+			blend(c, player_x + player_lane_x(l) - 55, down_scroll ? H - 570 : 110, 110, 460, color[l], 36);
+			if (fx_opt < 2) center(c, &a->glow[l], player_x + player_lane_x(l), SY(110), 0xFFFFFFFF);
 		}
 		if (!player_only && !subtitled) center(c, &a->rec[l], 120 + lane_x[l], SY(110), 0xFF808080);
 		if (a->press[l].px && a->hit[l].px) { // parada, apertada ou acerto
@@ -777,9 +802,16 @@ static void draw_play_layer(uint32_t *c, const Assets *a, const Note *n, int cou
 			for (int e = 0; e < 16; e++)
 				if (fx_hits[e].big && fx_hits[e].lane == l && now >= fx_hits[e].t && now - fx_hits[e].t < 130) confirm = 1;
 			const Image *im = confirm ? &a->hit[l] : held >> l & 1 ? &a->press[l] : &a->rec[l];
-			center(c, im, player_x + lane_x[l], SY(110), 0xFFFFFFFF);
+			center(c, im, player_x + player_lane_x(l), SY(110), 0xFFFFFFFF);
 		} else
-			center(c, &a->rec[l], player_x + lane_x[l], SY(110), held >> l & 1 ? 0xFFFFFFFF : now - fx_miss_at < 180 ? 0xFFFF4040 : 0xFF909090);
+			center(c, &a->rec[l], player_x + player_lane_x(l), SY(110), held >> l & 1 ? 0xFFFFFFFF : now - fx_miss_at < 180 ? 0xFFFF4040 : 0xFF909090);
+	}
+	if (ring_lanes) { // receptor do anel, no meio
+		const int rx = player_x + player_lane_x(4);
+		const int down = held >> 4 & 1;
+		if (down) blend(c, rx - 55, down_scroll ? H - 570 : 110, 110, 460, color[4], 36);
+		ring_art(c, rx, SY(110), down ? 50 : 46, down ? 28 : 30, down ? 0xFFFFFFFF : now - fx_miss_at < 180 ? 0xFFFF4040 : 0xFF909090);
+		text(c, a, rx - 9, SY(110) - 16, 0xFFFFFFFF, "X");
 	}
 	// O chart e ordenado por tempo: pula notas antigas fora da janela visivel.
 	for (int i = note_lower_bound(n, count, now - p->max_hold_ms - 200); i < count; i++) {
@@ -788,7 +820,7 @@ static void draw_play_layer(uint32_t *c, const Assets *a, const Note *n, int cou
 		if (dt + n[i].len < -200) continue;
 		const int l = n[i].lane, player = n[i].player;
 		if ((player_only || subtitled) && !player) continue;
-		int x = (player ? player_x : 120) + lane_x[l], y = 110 + (int)(dt * note_px);
+		int x = player ? player_x + player_lane_x(l) : 120 + lane_x[l], y = 110 + (int)(dt * note_px);
 		if (n[i].len && !avoid(&n[i])) {
 			const int top = y < 110 ? 110 : y, end = 110 + (int)((dt + n[i].len) * note_px);
 			if (end > top) { // cauda com borda, miolo claro e ponta
@@ -804,6 +836,11 @@ static void draw_play_layer(uint32_t *c, const Assets *a, const Note *n, int cou
 		if (n[i].done || (!player && dt <= 0)) continue;
 		y = SY(y);
 		const int kind = n[i].kind;
+		if (l == 4) {
+			ring_art(c, x, y, 46, 26, 0xFF8A5A00);
+			ring_art(c, x, y, 42, 30, color[4]);
+			continue;
+		}
 		if (kind >= NOTE_HURT && kind <= NOTE_MAJIN) { // especiais nativos pulsam; muddle tambem balanca
 			const int k = now / 4 % 128, pulse = k < 64 ? k : 127 - k;
 			if (kind == NOTE_MUDDLE) x += pulse / 6 - 5;
@@ -821,8 +858,8 @@ static void draw_play_layer(uint32_t *c, const Assets *a, const Note *n, int cou
 	for (int e = 0; e < 16; e++) {
 		const int age = now - fx_hits[e].t, big = fx_hits[e].big, l = fx_hits[e].lane;
 		if (!big || age < 0 || age > 260) continue;
-		const int cx = player_x + lane_x[l], fade = 255 - age * 255 / 260;
-		if (age < 110 && fx_opt < 3) center(c, &a->glow[l], cx, SY(110), 0xFFFFFFFF);
+		const int cx = player_x + player_lane_x(l), fade = 255 - age * 255 / 260;
+		if (l < 4 && age < 110 && fx_opt < 3) center(c, &a->glow[l], cx, SY(110), 0xFFFFFFFF);
 		for (int k = 0; k < sparks[fx_opt]; k++) {
 			const int r = 40 + age * (big > 1 ? 9 : 6) / 20, size = 4 + fade / 40;
 			blend(c, cx + dir[k][0] * r / 10, SY(110) + dir[k][1] * r / 10 + age * age / 1500, size, size, k & 1 ? 0xFFFFFFFF : color[l], fade);

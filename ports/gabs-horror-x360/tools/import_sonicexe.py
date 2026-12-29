@@ -31,8 +31,9 @@ def charts(exe):
                     continue
                 player = lane % 8 < 4 if v1 else must != (lane % 8 >= 4)
                 kind = str(n[3]).lower() if len(n) > 3 and n[3] else ""
-                notes.append({"t": t, "d": lane % 4 + (0 if player else 4),
-                              "l": float(n[2] or 0) if len(n) > 2 else 0, "k": KINDS.get(kind, "")})
+                ring = kind == "ring note"  # sempre do jogador, qualquer que seja o lado no chart
+                notes.append({"t": t, "d": lane % 4 + (0 if player else 4), "ring": ring,
+                              "l": 0 if ring or len(n) <= 2 else float(n[2] or 0), "k": KINDS.get(kind, "")})
         key = norm(str(song["song"]))
         if key not in out or len(notes) > len(out[key][2]):
             out[key] = (str(song["song"]), float(song.get("speed") or 2), notes)

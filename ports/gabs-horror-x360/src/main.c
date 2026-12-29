@@ -98,6 +98,12 @@ static const unsigned lane_mask[4] = { INPUT_GAMEPAD_DPAD_LEFT | INPUT_GAMEPAD_X
 	INPUT_GAMEPAD_DPAD_DOWN | INPUT_GAMEPAD_A | INPUT_GAMEPAD_LEFT_SHOULDER,
 	INPUT_GAMEPAD_DPAD_UP | INPUT_GAMEPAD_Y | INPUT_GAMEPAD_RIGHT_SHOULDER,
 	INPUT_GAMEPAD_DPAD_RIGHT | INPUT_GAMEPAD_B | BTN_RT };
+// Com anel na fase, o X deixa de valer como esquerda e passa a ser a coluna do meio.
+static unsigned lane_bits(int l)
+{
+	if (l == 4) return ring_lanes ? INPUT_GAMEPAD_X : 0;
+	return ring_lanes && !l ? lane_mask[0] & ~INPUT_GAMEPAD_X : lane_mask[l];
+}
 static struct { int lane, time; } taps[64];
 static volatile unsigned tap_head, tap_tail;
 static volatile int tap_stop;
@@ -140,8 +146,8 @@ static void *read_taps(void *unused)
 		if (XamInputGetState(0, 0, &in) == ERROR_SUCCESS) {
 			const unsigned b = buttons_of(&in.gamepad, old), hit = b & ~old;
 			old = b;
-			for (int l = 0; !paused && l < 4; l++)
-				if ((hit & lane_mask[l]) && tap_head - tap_tail < 64) {
+			for (int l = 0; !paused && l < 5; l++)
+				if ((hit & lane_bits(l)) && tap_head - tap_tail < 64) {
 					taps[tap_head % 64].lane = l;
 					taps[tap_head % 64].time = audio_ms() - cfg.offset;
 					__sync_synchronize();
@@ -414,6 +420,7 @@ static const char *play(const Song *s)
 	Note *n;
 	song_psych = s->psych;
 	note_px = 0.6f;
+	ring_lanes = 0; // so o chart .chr com coluna 4 liga o anel
 	if (s->psych) { // mod solto na pasta: le o JSON e o OGG originais
 		char json[256];
 		if (s->psych == 2) snprintf(json, sizeof json, "%s%s.json", song_dir, s->chart);
@@ -579,12 +586,12 @@ static const char *play(const Song *s)
 			}
 		}
 		unsigned held = 0;
-		for (int l = 0; l < 4; l++)
-			if (b & lane_mask[l]) held |= 1u << l;
+		for (int l = 0; l < 5; l++)
+			if (b & lane_bits(l)) held |= 1u << l;
 		++frames;
 		// toques guardados pela linha do controle (sem ela, usa a leitura do quadro)
-		for (int l = 0; !input_ok && !paused && l < 4; l++)
-			if ((hit & lane_mask[l]) && tap_head - tap_tail < 64) { taps[tap_head % 64].lane = l; taps[tap_head++ % 64].time = now; }
+		for (int l = 0; !input_ok && !paused && l < 5; l++)
+			if ((hit & lane_bits(l)) && tap_head - tap_tail < 64) { taps[tap_head % 64].lane = l; taps[tap_head++ % 64].time = now; }
 		while (tap_tail != tap_head) {
 			__sync_synchronize();
 			const int l = taps[tap_tail % 64].lane, when = taps[tap_tail % 64].time;
