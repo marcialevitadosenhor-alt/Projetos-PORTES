@@ -57,6 +57,9 @@ jobs:
               if magic != b"XEX2" or path.stat().st_size < 128 * 1024:
                   raise SystemExit(f"ERRO: XEX invalido ou incompleto: {path}")
               print(f"OK: {name}, {path.stat().st_size} bytes, cabecalho XEX2")
+          for name in ("intro.mjv", "intro.wav"):
+              if not (root / "data" / name).is_file():
+                  raise SystemExit(f"ERRO: video de abertura ausente: {name}")
           if (root / "data/worlds.txt").exists():
               raise SystemExit("ERRO: fases 3D voltaram ao pacote")
           menu = (root / "data/songs.txt").read_text(encoding="utf-8").splitlines()

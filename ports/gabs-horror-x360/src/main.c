@@ -8,6 +8,7 @@
 #include "game.h"
 #include "modfx.h"
 #include "psych.h"
+#include "intro.h"
 #include "world.h"
 #include "qt_draw.h"
 #include "xsdk/audio.h"
@@ -702,6 +703,62 @@ static int fail(const char *what, uint32_t status)
 	return 1;
 }
 
+// Video de abertura, antes do menu. A, B ou START pulam. Sem os arquivos, vai direto ao menu.
+static void intro_rows(int y0, int y1, void *arg)
+{
+	const uint8_t *rgb = arg;
+	for (int y = y0; y < y1; y++) {
+		uint32_t *out = canvas + y * W;
+		const uint8_t *in = rgb + (size_t)(y / 2) * INTRO_W * 3;
+		for (int x = 0; x < INTRO_W; x++, in += 3, out += 2)
+			out[0] = out[1] = 0xFF000000u | in[0] << 16 | in[1] << 8 | in[2];
+	}
+}
+static void play_intro(void)
+{
+	static Intro video;
+	if (!intro_open(&video, DATA_DIR "intro.mjv")) { xsdk_log_write("abertura: sem data\\intro.mjv"); return; }
+	pthread_t thread;
+	int sound = 0;
+	stop = paused = ended = 0;
+	song_psych = 0;
+	if (audio_open_ok && adpcm_open(&song, DATA_DIR "intro.wav")) {
+		sound = !pthread_create(&thread, 0, feed, 0);
+		if (!sound) fclose(song.f);
+	}
+	wall_ms = sound ? -1 : 0;
+	unsigned old = pad();
+	const uint64_t began = clock_ms();
+	uint64_t tick = began;
+	for (;;) {
+		const unsigned b = pad(), hit = b & ~old;
+		old = b;
+		if (hit & (INPUT_GAMEPAD_A | INPUT_GAMEPAD_B | INPUT_GAMEPAD_START)) break;
+		XsdkAudioStats st;
+		song_stats(&st);
+		const uint64_t t = clock_ms();
+		if (wall_ms < 0 && !st.played && t - began > 1500) wall_ms = 0; // audio parado: segue o relogio
+		else if (wall_ms >= 0) wall_ms += (int)(t - tick);
+		tick = t;
+		const int target = (int)((int64_t)audio_ms() * video.fps / 1000);
+		if (target >= video.count) break;
+		if (target < video.next) { xsdk_thread_sleep(3); continue; }
+		uint8_t *rgb = intro_frame(&video, target);
+		if (!rgb) break;
+		par_rows(intro_rows, rgb);
+		stbi_image_free(rgb);
+		if (!show()) break;
+	}
+	if (sound) {
+		stop = 1;
+		pthread_join(thread, 0);
+		fclose(song.f);
+		song.f = 0;
+	}
+	wall_ms = -1;
+	fclose(video.f);
+}
+
 int main(void)
 {
 	xsdk_log_write("inicio");
@@ -736,7 +793,8 @@ int main(void)
 	load_config();
 	library_init();
 	load_records();
-	unsigned old = 0;
+	play_intro();
+	unsigned old = pad(); // o botao que pulou o video nao confirma nada no menu
 	const char *message = 0;
 title_menu:
 	// Menu principal animado; selecao e confirmacao no controle Xbox.

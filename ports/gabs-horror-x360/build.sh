@@ -27,6 +27,8 @@ cmake --build build-hello
 cp build-hello/hello.xex out/GabsHorror360/teste.xex
 cp build/gabs.xex out/GabsHorror360/
 python3 tools/convert_ui.py "$1" out/GabsHorror360/data
+# video de abertura (gerado por tools/make_intro.py)
+cp assets/intro.mjv assets/intro.wav out/GabsHorror360/data/
 python3 tools/convert_songs.py "$1" out/GabsHorror360/data
 cc -std=c11 -O2 -Wall -Wextra -Werror -Wno-unused-function src/qt_test.c -o build/qt_test
 python3 tools/convert_qt.py "$1" out/GabsHorror360/data
