@@ -41,7 +41,7 @@ def character(root, name, player):
     for i, name in enumerate((idle, "singLEFT", "singDOWN", "singUP", "singRIGHT")):
         a = by.get(name) or by[idle]
         frames = sheet.frames(a["name"], a.get("indices") or None) or sheet.frames(by[idle]["name"], None)
-        step = max(1, -(-len(frames) // (4 if i == 0 else 3)))
+        step = max(1, -(-len(frames) // (10 if i == 0 else 8)))
         ox, oy = a.get("offsets") or (0, 0)
         out = []
         for get in frames[::step]:

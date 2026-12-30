@@ -45,7 +45,7 @@ def character(name, prefixes, flip, left, scale):
         frames = sheet.frames(prefix, None)
         if not frames:
             raise RuntimeError(f"{name}: sem animacao {prefix}")
-        step = max(1, -(-len(frames) // (4 if i == 0 else 3)))
+        step = max(1, -(-len(frames) // (10 if i == 0 else 8)))
         out = []
         for get in frames[::step]:
             im, x, y, fw, fh = get()

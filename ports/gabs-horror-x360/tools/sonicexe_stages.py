@@ -195,7 +195,7 @@ def character(files, j, height, cx, feet):
     for role in ("idle", "singLEFT", "singDOWN", "singUP", "singRIGHT"):
         a = idle if role == "idle" else by.get(role, idle)
         got = src.frames(a["name"], a.get("indices"))
-        limit = 4 if role == "idle" else 3
+        limit = 10 if role == "idle" else 8
         step = max(1, -(-len(got) // limit))
         frames = [f for g in got[::step] if (f := g())]
         sets.append((a, frames, step))

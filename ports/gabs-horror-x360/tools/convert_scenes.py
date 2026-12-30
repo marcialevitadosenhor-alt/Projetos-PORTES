@@ -64,7 +64,7 @@ def atlas_character(name, j, base, role):
     pick = []
     for k in ("idle", "left", "down", "up", "right"):
         fr = (by.get(k) or by.get("idle") or j["animations"][0])["frames"]
-        pick.append(([f["adobeFrame"] for f in fr[::max(1, -(-len(fr) // 6))]], max(1, round(24 / max(1, -(-len(fr) // 6))))))
+        pick.append(([f["adobeFrame"] for f in fr[::max(1, -(-len(fr) // 8))]], max(1, round(24 / max(1, -(-len(fr) // 8))))))
     pts = [p for ids, _ in pick for i in ids for e in at["frames"][i] for p in corners(e)]
     x0, y0 = min(p[0] for p in pts), min(p[1] for p in pts)
     W0, H0 = int(max(p[0] for p in pts) - x0) + 1, int(max(p[1] for p in pts) - y0) + 1
@@ -104,7 +104,7 @@ def character(name, base, role):
     anims = []
     for a in [idle] + [by.get(k, idle) for k in ("singLEFT", "singDOWN", "singUP", "singRIGHT")]:
         fr = a["frames"]
-        step = max(1, -(-len(fr) // 6))
+        step = max(1, -(-len(fr) // 8))
         ox, oy = (a.get("offsets") or [0, 0])[:2]
         frames = []
         for f in fr[::step]:

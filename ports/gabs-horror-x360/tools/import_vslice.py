@@ -271,13 +271,13 @@ def character(mod, name, player=False):
         return [(f, step) for f in got[::step]]
 
     idle = by.get("idle") or by.get("danceLeft") or j["animations"][0]
-    sets = [raw(idle, 4)]
+    sets = [raw(idle, 10)]
     if "idle" not in by and "danceRight" in by:
-        sets = [raw(by["danceLeft"], 2) + raw(by["danceRight"], 2)]
+        sets = [raw(by["danceLeft"], 5) + raw(by["danceRight"], 5)]
     order = [idle]
     for k in ("singLEFT", "singDOWN", "singUP", "singRIGHT"):
         order.append(by.get(k, idle))
-        sets.append(raw(by.get(k, idle), 3))
+        sets.append(raw(by.get(k, idle), 8))
     first = next((g for f, _ in sets[0] if (g := f())), None)
     if not first:
         raise ValueError("sem quadros: " + name)
@@ -411,8 +411,8 @@ def pack_character(out, anims, stage, slot, half=False):
     fx, fy = stage.screen(*stage.pos[slot]) if anims else (0, 0)
     for frames, fps in (anims or [([], 1)] * 5):
         ready = []
-        if half:  # trocas ficam todas na memoria: no maximo 2 quadros, meia resolucao
-            frames = frames[::max(1, -(-len(frames) // 2))]
+        if half:  # trocas ficam todas na memoria: no maximo 3 quadros, meia resolucao
+            frames = frames[::max(1, -(-len(frames) // 3))]
         for im, x, y, w, h in frames:
             sx, sy = fx + x * stage.zoom, fy + y * stage.zoom
             w, h = max(1, round(w * stage.zoom)), max(1, round(h * stage.zoom))
