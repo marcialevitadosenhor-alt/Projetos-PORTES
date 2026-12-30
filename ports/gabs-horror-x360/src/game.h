@@ -303,9 +303,33 @@ static void sprite(uint32_t *c, const Image *im, int sx, int sy, int w, int h, i
 	}
 }
 static int stage_beat_ms; // fases com .fx: animacao parada no tempo da musica
+static inline uint32_t *out_row(uint32_t *c, int y) { return c + (size_t)y * W; }
 /* Quadro em meia resolucao (personagens de troca dos mods): dobra linha a linha. */
 static void sprite_double(uint32_t *c, const Image *im, int x, int y)
 {
+	if (!transparent_canvas) { // caminho rapido: uma leitura por pixel de origem, escreve o bloco 2x2
+		for (int j = 0; j < im->h; j++) {
+			const uint32_t *src = im->px + (size_t)j * im->w;
+			const int y0 = y + 2 * j;
+			if (y0 + 1 < 0 || y0 >= H) continue;
+			for (int i = 0; i < im->w; i++) {
+				const uint32_t s = src[i], a = s >> 24;
+				if (!a) continue;
+				const uint32_t f = a + (a >> 7), r = 256 - f;
+				for (int dy = 0; dy < 2; dy++) {
+					if (y0 + dy < 0 || y0 + dy >= H) continue;
+					for (int dx = 0; dx < 2; dx++) {
+						const int px = x + 2 * i + dx;
+						if (px < 0 || px >= W) continue;
+						uint32_t *d = out_row(c, y0 + dy) + px;
+						*d = a == 255 ? s : 0xFF000000 | ((((s & 0xFF00FF) * f + (*d & 0xFF00FF) * r) >> 8) & 0xFF00FF)
+							| ((((s & 0x00FF00) * f + (*d & 0x00FF00) * r) >> 8) & 0x00FF00);
+					}
+				}
+			}
+		}
+		return;
+	}
 	uint32_t row[W];
 	const Image line = { im->w * 2, 1, row };
 	if (im->w * 2 > W) return;
@@ -826,6 +850,11 @@ static void draw_play_layer(uint32_t *c, const Assets *a, const Note *n, int cou
 		if (down) blend(c, rx - 55, down_scroll ? H - 570 : 110, 110, 460, color[4], 36);
 		ring_art(c, rx, SY(110), down ? 50 : 46, down ? 28 : 30, down ? 0xFFFFFFFF : now - fx_miss_at < 180 ? 0xFFFF4040 : 0xFF909090);
 		text(c, a, rx - 9, SY(110) - 16, 0xFFFFFFFF, "X");
+		int rings = 0; // contador: aneis pegos nesta tentativa
+		for (int i = 0; i < count; i++) rings += n[i].lane == 4 && n[i].player && n[i].done == 2;
+		char ring_label[24];
+		snprintf(ring_label, sizeof ring_label, "ANEIS %d", rings);
+		text(c, a, rx - 9 * (int)strlen(ring_label), SY(182) - 16, 0xFFFFD040, ring_label);
 	}
 	// trecho com muitas notas na tela: sem o brilho por nota, que e a mistura mais cara
 	const int dense = note_lower_bound(n, count, now + (int)(720 / note_px)) - note_lower_bound(n, count, now) > 8;

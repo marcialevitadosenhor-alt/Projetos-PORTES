@@ -312,7 +312,7 @@ static void load_config(void)
 	FILE *f = fopen(CONFIG, "rb");
 	Config c;
 	if (f && fscanf(f, "%d %d %d", &c.gfx, &c.opt, &c.offset) == 3 && c.gfx >= 0 && c.gfx < 3 && c.opt >= 0 && c.opt < 4
-		&& c.offset >= -100 && c.offset <= 100) {
+		&& c.offset >= -300 && c.offset <= 300) {
 		cfg.gfx = c.gfx; cfg.opt = c.opt; cfg.offset = c.offset;
 		int player_only;
 		if (fscanf(f, "%d", &player_only) == 1 && (player_only == 0 || player_only == 1)) cfg.player_only = player_only;
@@ -899,7 +899,7 @@ title_menu:
 		if (hit & INPUT_GAMEPAD_X) cfg.gfx = (cfg.gfx + 1) % 3;
 		if (count > 0 && (hit & INPUT_GAMEPAD_DPAD_LEFT)) sel[mode] = (sel[mode] + count - 1) % count;
 		if (count > 0 && (hit & INPUT_GAMEPAD_DPAD_RIGHT)) sel[mode] = (sel[mode] + 1) % count;
-		if (hit & INPUT_GAMEPAD_RIGHT_THUMB) cfg.offset = cfg.offset >= 100 ? -100 : cfg.offset + 10;
+		if (hit & INPUT_GAMEPAD_RIGHT_THUMB) cfg.offset = cfg.offset >= 300 ? -300 : cfg.offset + 10;
 		if (memcmp(&before, &cfg, sizeof cfg)) save_config();
 		if (hit & INPUT_GAMEPAD_START) training ^= 1;
 		if (count > 0 && (hit & INPUT_GAMEPAD_LEFT_SHOULDER)) sel[mode] = sel[mode] >= 12 ? sel[mode] - 12 : 0;
