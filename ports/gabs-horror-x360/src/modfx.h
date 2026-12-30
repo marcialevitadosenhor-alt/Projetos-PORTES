@@ -68,7 +68,16 @@ static float modfx_load(const char *prefix, Scene *scene)
 			int ok = 1;
 			modfx.chars = c + 1;
 			for (int a = 0; ok && a < 5; a++) ok = modfx_anim(f, &modfx.set[c][a]);
-			if (!ok) { modfx.chars = 0; break; } // arquivo danificado ou sem memoria: joga sem trocas
+			if (!ok) { // arquivo danificado ou sem memoria: libera o que ja carregou e joga sem trocas
+					for (int k = 0; k <= c; k++)
+						for (int a = 0; a < 5; a++) {
+							for (int i = 0; modfx.set[k][a].f && i < modfx.set[k][a].n; i++) free(modfx.set[k][a].f[i].im.px);
+							free(modfx.set[k][a].f);
+						}
+					memset(modfx.set, 0, sizeof modfx.set);
+					modfx.chars = 0;
+					break;
+				}
 		}
 		fclose(f);
 	}
