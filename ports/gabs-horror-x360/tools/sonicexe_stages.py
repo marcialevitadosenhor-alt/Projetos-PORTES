@@ -50,20 +50,30 @@ predesign=MOVIE/bg:2
 lifeanddeath=TRILOGY/bg:sky,clouds,terrain
 chaos=FLEETWAY/bg:1
 fakebaby=NMI/bg/room:2
+longstrider=OMW/longstrider/bg:sky,clouds,mountains,water,floor
+b4cksl4sh=SL4SH/newbg:bg,floor
+sharpyshowdown=EXETIOR/SS:bg,arch,floor
+starline=CHAOTIX/bg:horizonsky,horizonbg,piso
+fatality=FATAL/fatality/new/domain:fondo2,montanas,edificios,piso2
+personel=EXE/faker/newBG:sky,mountaints
+toofest=HOG/bg/normal:sky,mountains,floor
+burning=DSK/Miasma:sky,montanasnegrascomotuano,floor
+expulsion=GRIEVING/grieving/haze/3rd:sun-clouds,water,ground
+substantial=TAILS DOLL/soullessbg:bg
 """
 # nome do personagem no chart -> folha do mod
-CHAR = dict(x.split("=") for x in """bf=BOYFRIEND;bfh=bfhog;DSK=BF-DSK;dsk=BF-DSK;hog=hog;gfh=gfhog;tails=knux;sonic.exe=xenom;
-sonic.exe 2=xenoycr;triple-trouble=xenott;xeno-intro=xenointro;bf-intro=bfrunningfe;mirror look2=lookalike;bfu=bfu;omw=omw;omwls=omwlongstrider;
+CHAR = dict(x.split("=") for x in """bf=BOYFRIEND;bfh=bfhog;DSK=BF-DSK;dsk=BF-DSK;hog=hog;gfh=gfhog;tails=knux;sonic.exe=xeno-p2;
+sonic.exe 2=xeno-p2;triple-trouble=xenott;xeno-intro=xenointro;bf-intro=bfrunningfe;mirror look2=lookalike;bfu=bfu;omw=omw;omwls=omwlongstrider;
 bfls=longstriderbf;sonicprey=sonicprey;furnace=newfurnace;prey=starved_sheet;starved=starved_sheet;bf-tails=starved_tails;
 bf-uhoh=bf-sad;demogri=demogri;bf-red=bf rojo;dad=dad;handdd=hands;nmitv=nmi tv;exe=exe;bf-exe=bf perpectiva;hellbentintro=hellbentintro;
-RedGlove=RedGlove;bf-faker=bf faker;faker=fakernew;bf-mania=bf-chaotix;mania=mania;coldsteel=coldsteel_meme;coldsteel_bf=bfcoldsteelnew;
+RedGlove=RedGlove;bf-faker=bf faker;faker=fakernew;bf-mania=bf-chaotix;mania=mania;coldsteel=coldsteelnew;coldsteel_bf=bfcoldsteelnew;
 lord x v1=lordx po;lordx=cycleslordx;sonic=RERUN;bfchaotix=bf-chaotix;faker_chaotix=faker_chaotix;bf-sunky=vanilla-milk-bf;
 sunkympeg=vanilla-milk-sunky;bft=BF-Trilogy;bratwurst=Bratburst;bf jp=BFJP;mazin=MAZIN JP;bf m=BOYFRIEND;majin=vanilla/tv/majin-tv;
 Needlemouse=needlemousee;Needlemouse2=nedlemouseherwolrd;bf-needle=needle-bf;bf-needle-scared=needle_bf_scared;bfsanic=Bf-sanic;sanic=Sanic;
 bf-sunkeh=bf-sunkeh;sunky=Sunky;mono=mono;bfc=bfc;Curse nerviso=curse;bfsl4sh=sl4sh_bf;sl4sh=sl4sh;bf-fatal=Bf-Fatality;fatal-sonic=Fatal-error;
 bffletway=bf-floating;fletway=super sonic;bf-req=bfreq;requital=deception/requital 2;requital-beast=requital p3;genesys=genesys-eggman;
 educator=edcuator;boifendevil=digitalized boyfriend;madjamsonic=digitalized boyfriend;movie_sonic=uglysonic;devoid=devoid;exetior=exeteiros;
-sonichu=sonichu;bfgf=bfgf;GOD=GOD;metal=metal;normal=normalcd;boifend=digitalized boyfriend;taildol=tails doll;p2doll=taildoll;
+sonichu=sonichu;bfgf=bfgf;GOD=GOD;metal=metal;normal=normalcd;boifend=digitalized boyfriend;taildol=tails doll;p2doll=tails doll;
 jamsonic=digitalized boyfriend;soink=soink""".replace("\n", "").split(";"))
 
 
@@ -85,12 +95,13 @@ def definitions(exe):
             continue
         if "animations" in o and "image" in o:
             key = o["image"].split(",")[0].strip().replace("characters/", "", 1)
-            if len(o["animations"]) > len(chars.get(key, {"animations": []})["animations"]):
-                chars[key] = o
+            chars.setdefault(key, []).append(o)  # varias versoes: a montagem tenta uma a uma
         elif "sectionNotes" in t:
             g = o["song"] if isinstance(o.get("song"), dict) else o
             if "player2" in g:
                 songs.setdefault(norm(str(g["song"])), (g.get("player2"), g.get("player1")))
+    for v in chars.values():
+        v.sort(key=lambda o: -len(o["animations"]))
     return chars, songs
 
 
@@ -228,7 +239,8 @@ def background(files, spec):
         base = folder
         if name.startswith("../"):
             base, name = folder.rsplit("/", 1)[0], name[3:]
-        path = files.get(f"{base.split('/', 1)[1]}/{name}.webp")
+        sub = base.split("/", 1)[1] + "/" if "/" in base else ""
+        path = files.get(f"{sub}{name}.webp")
         if not path:
             print("  camada ausente:", base, name)
             continue
@@ -261,11 +273,14 @@ def build(z, data, folders):
                     continue
                 people = []
                 for slot, name in enumerate(songs.get(key, (None, None))):
-                    j = chars.get(CHAR.get(name, ""))
                     made = None
-                    if j:
-                        j = dict(j, _player=slot == 1)
-                        made = character(files, j, *((420, 330, 700) if slot == 0 else (300, 950, 700)))
+                    for j in chars.get(CHAR.get(name, ""), []):
+                        try:
+                            made = character(files, dict(j, _player=slot == 1), *((420, 330, 700) if slot == 0 else (300, 950, 700)))
+                        except Exception as e:
+                            print(f"  versao ignorada de {name}: {type(e).__name__} {e}")
+                        if made:
+                            break
                     if not made:
                         print(f"sem personagem: {folder} {name}")
                     people.append(made)
